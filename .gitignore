@@ -1,0 +1,7 @@
+node_modules/
+*.zip
+.env*
+# Data pribadi Nota, bila NOTA_DATA diarahkan ke sini
+.nota/
+data.enc*
+kunci
