@@ -5,7 +5,7 @@ export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith('/api/')) {
-      if (!env.MESIN || !env.NOTA_KEY) return Response.json({ error: 'Nota belum selesai dipasang di Cloudflare.' }, { status: 500 });
+      if (!env.MESIN || !env.NOTA_KEY) return Response.json({ error: 'Cek Tagihanmu belum selesai dipasang di Cloudflare.' }, { status: 500 });
       const headers = new Headers(request.headers);
       headers.set('x-nota-key', env.NOTA_KEY);
       return env.MESIN.get(env.MESIN.idFromName('utama')).fetch(new Request(request, { headers }));

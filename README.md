@@ -1,4 +1,4 @@
-# Nota
+# Cek Tagihanmu
 
 Mencatat langganan dari email tagihan di Gmail dan iCloud: nama layanan, nominal, dan tanggal perpanjangan. Berjalan di komputer Anda sendiri.
 
@@ -21,11 +21,11 @@ Kata sandi email biasa tidak bisa dipakai.
 - **Gmail:** aktifkan Verifikasi 2 Langkah, lalu buat di https://myaccount.google.com/apppasswords. Akun kantor atau sekolah bisa saja diblokir adminnya.
 - **iCloud:** masuk ke https://account.apple.com, pilih Masuk dan Keamanan, lalu Kata Sandi Khusus App.
 
-App password memberi akses ke seluruh isi email. Nota hanya membukanya dalam mode baca, tetapi jaga kerahasiaannya, dan cabut dari akun Google atau Apple bila tidak dipakai lagi.
+App password memberi akses ke seluruh isi email. Cek Tagihanmu hanya membukanya dalam mode baca, tetapi jaga kerahasiaannya, dan cabut dari akun Google atau Apple bila tidak dipakai lagi.
 
 ## Data Anda
 
-Tersimpan di folder `.nota` di folder pengguna Anda. `data.enc` terenkripsi dan `kunci` adalah kuncinya. Siapa pun yang mendapat kedua berkas itu bisa membacanya, jadi jangan membagikan folder tersebut. Nota menghubungi server email Google dan Apple. Untuk layanan yang logonya belum tersedia di aplikasi, Nota juga meminta logo ke layanan ikon Google; yang dikirim hanya nama domainnya, misalnya `canva.com`.
+Tersimpan di folder `.nota` di folder pengguna Anda. `data.enc` terenkripsi dan `kunci` adalah kuncinya. Siapa pun yang mendapat kedua berkas itu bisa membacanya, jadi jangan membagikan folder tersebut. Cek Tagihanmu menghubungi server email Google dan Apple. Untuk layanan yang logonya belum tersedia di aplikasi, Cek Tagihanmu juga meminta logo ke layanan ikon Google; yang dikirim hanya nama domainnya, misalnya `canva.com`.
 
 ## Batasan
 
@@ -40,11 +40,11 @@ Ikon di kanan atas mengganti tampilan: otomatis (mengikuti perangkat), terang, a
 
 ## Pembayaran
 
-Lewat **Ubah** di tiap langganan, isi metode bayar (DANA, BCA, dan lainnya) dan cara bayarnya, otomatis atau bayar sendiri. Nota menjumlahkan tagihan 30 hari ke depan untuk tiap metode. Nota tidak terhubung ke DANA atau bank, jadi tidak tahu saldo Anda.
+Lewat **Ubah** di tiap langganan, isi metode bayar (DANA, BCA, dan lainnya) dan cara bayarnya, otomatis atau bayar sendiri. Cek Tagihanmu menjumlahkan tagihan 30 hari ke depan untuk tiap metode. Cek Tagihanmu tidak terhubung ke DANA atau bank, jadi tidak tahu saldo Anda.
 
 Ikon mata di samping total memburamkan semua nominal. Pilihannya diingat di browser.
 
-Untuk tagihan bayar sendiri ada tombol **Bayar tagihan**: salin nominal dan nomornya, bayar di aplikasi Anda, lalu tandai sudah dibayar. Nota tidak memindahkan uang dan tidak meminta PIN. Tautan di dalam email tidak pernah dipakai, karena bisa palsu.
+Untuk tagihan bayar sendiri ada tombol **Bayar tagihan**: salin nominal dan nomornya, bayar di aplikasi Anda, lalu tandai sudah dibayar. Cek Tagihanmu tidak memindahkan uang dan tidak meminta PIN. Tautan di dalam email tidak pernah dipakai, karena bisa palsu.
 
 ## Logo
 
@@ -83,7 +83,9 @@ Memasang pertama kali:
 
 Proyek Pages-nya perlu service binding `MESIN` ke Worker `nota-publik`. `siapkan.js` menulis kode master sekali pakai ke `KODE-MASTER.txt`; berkas itu tidak ikut ke GitHub. Jangan mengganti `NOTA_KEY`, karena data lama tidak akan bisa dibuka lagi.
 
-Isi `cloudflare/publik/identitas.json` sebelum dibuka untuk umum. Langkah ke Play Store dan App Store ada di `cloudflare/publik/toko/PANDUAN.md`.
+Pengingat jatuh tempo memakai Web Push dan alarm Durable Object, tanpa layanan tambahan.
+
+Nomor WhatsApp untuk halaman Bantuan ada di `cloudflare/publik/identitas.json`. Langkah ke Play Store dan App Store ada di `cloudflare/publik/toko/PANDUAN.md`.
 
 ## Pengembangan
 

@@ -1,12 +1,16 @@
 // Versi untuk umum: daftar, masuk, akun, dan halaman master.
 import { daysBetween } from './core.js';
+import { createMuka } from './muka.js';
+import { createPengingat } from './pengingat.js';
 
 let installer = null;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* tetap jalan tanpa mode luring */ });
 
-export function createPublik({ $, app, esc, request, toast, openSheet, sheetTop, dateText, sheet, logo, money, reset, home, demo, paste }) {
+export function createPublik({ $, app, esc, request, toast, act, openSheet, sheetTop, dateText, sheet, logo, money, reset, home, demo, paste }) {
   const nav = $('.bar nav');
+  const muka = createMuka({ logo, money });
+  const pengingat = createPengingat({ $, request, toast, openSheet, sheetTop, sheet, home });
   const secret = (id, auto, label, min = 1) => `<label>${label}<span class="reveal"><input id="${id}" type="password" autocomplete="${auto}" required minlength="${min}" maxlength="200"><button class="quiet" type="button" data-reveal="${id}">Lihat</button></span></label>`;
   function reveal(root) {
     for (const b of root.querySelectorAll('[data-reveal]')) b.onclick = () => {
@@ -51,12 +55,15 @@ export function createPublik({ $, app, esc, request, toast, openSheet, sheetTop,
     if (sheet.open && !waitingCode) sheet.close();
     reset();
     nav.hidden = true;
-    const sample = [['Spotify', 54990], ['Netflix', 120000], ['GoPay Later', 185000]].map(([n, a]) => `<div><span class="mark">${logo({ name: n })}</span><span>${n}</span><span>${money(a, 'IDR')}</span></div>`).join('') + `<div><span>Per bulan</span><span>${money(359990, 'IDR')}</span></div>`;
-    app.innerHTML = `<section class="welcome"><div><div><h1>Semua tagihan Anda dalam satu tempat</h1>
-      <p>Catat langganan, paylater, dan cicilan. Tempel pesan tagihannya, Nota mengisi sisanya dan menghitung yang harus disiapkan tiap bulan.</p>
-      <div class="actions"><button class="quiet" type="button" id="try">Lihat contoh</button></div><div class="sample" aria-hidden="true" style="margin-top:28px;justify-self:start">${sample}</div></div>
-      <div class="gate"><div class="seg" role="group" aria-label="Masuk atau daftar"><button type="button" data-mode="daftar" aria-pressed="${mode === 'daftar'}">Daftar</button><button type="button" data-mode="masuk" aria-pressed="${mode === 'masuk'}">Masuk</button></div><form id="auth" novalidate></form></div></div></section>
-      <footer class="foot"><a href="/privasi">Kebijakan privasi</a><a href="/syarat">Syarat penggunaan</a><a href="/hapus-akun">Hapus akun</a></footer>`;
+    app.innerHTML = `<section class="muka"><div class="intro"><h1>Cek tagihanmu sebelum ditagih</h1>
+      <p>Langganan, paylater, dan cicilan dalam satu struk. Lengkap dengan sisa utang dan pengingat jatuh tempo.</p>
+      <div class="actions"><button class="main" type="button" id="to-gate">${mode === 'daftar' ? 'Daftar gratis' : 'Masuk'}</button><button class="quiet" type="button" id="try">Lihat contoh isinya</button></div></div>
+      ${muka.art()}
+      <div class="gate" id="gate"><div class="seg" role="group" aria-label="Masuk atau daftar"><button type="button" data-mode="daftar" aria-pressed="${mode === 'daftar'}">Daftar</button><button type="button" data-mode="masuk" aria-pressed="${mode === 'masuk'}">Masuk</button></div><form id="auth" novalidate></form></div></section>
+      ${muka.features()}
+      <footer class="foot"><a href="/bantuan">Bantuan lewat WhatsApp</a><a href="/privasi">Kebijakan privasi</a><a href="/syarat">Syarat penggunaan</a><a href="/hapus-akun">Hapus akun</a></footer>`;
+    muka.wire(app);
+    $('#to-gate').onclick = () => { $('#gate').scrollIntoView({ block: 'center' }); $('#a-name')?.focus({ preventScroll: true }); };
     $('#try').onclick = demo;
     for (const b of app.querySelectorAll('[data-mode]')) b.onclick = () => showAuth(auth, b.dataset.mode);
     const form = $('#auth');
@@ -86,17 +93,19 @@ export function createPublik({ $, app, esc, request, toast, openSheet, sheetTop,
     openSheet(`${sheetTop('Akun')}<div class="slab"><p><b>${esc(user.name)}</b><br><span class="help">Terdaftar sejak ${dateText(user.created)}</span></p>
       ${user.master ? '<button class="main" type="button" id="to-master">Buka halaman master</button>' : ''}
       ${installed ? '' : installer ? '<button class="quiet" type="button" id="install">Pasang di perangkat ini</button>' : `<p class="help">${ios ? 'Pasang di iPhone: ketuk tombol Bagikan di Safari, lalu Tambah ke Layar Utama.' : 'Pasang sebagai aplikasi: buka menu browser, lalu pilih Instal aplikasi atau Tambahkan ke layar utama.'}</p>`}
+      <button class="quiet" type="button" id="remind">Pengingat jatuh tempo</button>
       <button class="quiet" type="button" id="export">Unduh data saya</button><button class="quiet" type="button" id="out">Keluar</button>
       <details><summary>Ganti kata sandi</summary><form id="s-pass" class="slab" novalidate>${secret('s-old', 'current-password', 'Kata sandi sekarang')}${secret('s-new', 'new-password', 'Kata sandi baru', 8)}<p class="problem" role="alert" hidden></p><button class="main">Ganti kata sandi</button></form></details>
       <details><summary>Buat kode pemulihan baru</summary><form id="s-code" class="slab" novalidate>${secret('s-cpass', 'current-password', 'Kata sandi')}<p class="problem" role="alert" hidden></p><button class="main">Buat kode baru</button></form></details>
       <details><summary>Keluar dari semua perangkat lain</summary><p style="margin-top:12px"><button class="quiet" type="button" id="all-out">Keluarkan perangkat lain</button></p></details>
       ${user.master ? '' : '<details><summary>Masukkan kode master</summary><form id="s-master" class="slab" novalidate><label>Kode master<input id="s-mcode" autocomplete="off" spellcheck="false" maxlength="40"></label><p class="problem" role="alert" hidden></p><button class="main">Aktifkan</button></form></details>'}
       ${user.master ? '' : `<details><summary>Hapus akun</summary><form id="s-del" class="slab" novalidate><p class="help">Akun dan semua catatan dihapus saat itu juga dan tidak bisa dikembalikan.</p>${secret('s-dpass', 'current-password', 'Kata sandi')}<p class="problem" role="alert" hidden></p><button class="main">Hapus akun selamanya</button></form></details>`}
-      <p class="help"><a href="/privasi">Kebijakan privasi</a> · <a href="/syarat">Syarat penggunaan</a></p></div>`);
+      <p class="help foot-in"><a href="/bantuan">Bantuan lewat WhatsApp</a><a href="/privasi">Kebijakan privasi</a><a href="/syarat">Syarat penggunaan</a></p></div>`);
     reveal(sheet);
     const tap = (id, run) => { const b = $(id); if (b) b.onclick = () => Promise.resolve(run()).catch((e) => toast(e.message)); };
     tap('#to-master', async () => { await showMaster(); sheet.close(); });
     tap('#install', async () => { installer.prompt(); await installer.userChoice; installer = null; sheet.close(); });
+    tap('#remind', pengingat.open);
     tap('#export', async () => {
       const data = await request('GET', 'ekspor');
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: `nota-${data.dibuat}.json` });
@@ -104,12 +113,12 @@ export function createPublik({ $, app, esc, request, toast, openSheet, sheetTop,
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
     const leave = async () => { sheet.close(); showAuth(await request('GET', 'auth'), 'masuk'); };
-    tap('#out', async () => { await request('POST', 'auth/keluar'); await leave(); });
+    tap('#out', async () => { await pengingat.forget(); await request('POST', 'auth/keluar'); await leave(); });
     tap('#all-out', async () => { await request('POST', 'akun/keluar-semua'); toast('Perangkat lain sudah dikeluarkan'); });
     onSubmit($('#s-pass'), async () => { await request('POST', 'akun/sandi', { old: $('#s-old').value, password: $('#s-new').value }); sheet.close(); toast('Kata sandi diganti. Perangkat lain dikeluarkan'); });
     onSubmit($('#s-code'), async () => { const { code } = await request('POST', 'akun/kode', { password: $('#s-cpass').value }); showCode(code); });
     if ($('#s-master')) onSubmit($('#s-master'), async () => { await request('POST', 'akun/master', { code: $('#s-mcode').value }); sheet.close(); toast('Akun ini sekarang master'); await showMaster(); });
-    if ($('#s-del')) onSubmit($('#s-del'), async () => { await request('POST', 'akun/hapus', { password: $('#s-dpass').value }); try { localStorage.removeItem('nota-pernah'); } catch { /* biarkan */ } await leave(); toast('Akun dan datanya sudah dihapus'); });
+    if ($('#s-del')) onSubmit($('#s-del'), async () => { await request('POST', 'akun/hapus', { password: $('#s-dpass').value }); await pengingat.forget(true); try { localStorage.removeItem('nota-pernah'); } catch { /* biarkan */ } await leave(); toast('Akun dan datanya sudah dihapus'); });
   }
 
   /* ---------- Halaman master ---------- */
@@ -163,5 +172,17 @@ export function createPublik({ $, app, esc, request, toast, openSheet, sheetTop,
     await cache.delete('/titipan');
     if (text) paste(text);
   }
-  return { showAuth, openAccount, ready };
+  function emptyHome() {
+    app.innerHTML = `<section class="muka kosong"><div class="intro"><h1>Mulai dari satu tagihan</h1><p>Salin SMS, WhatsApp, atau email tagihan, lalu tempel di sini. Nama, nominal, dan jatuh temponya terisi sendiri.</p>
+      <div class="actions"><button class="main" type="button" data-do="connect">Tempel pesan tagihan</button><button class="quiet" type="button" data-do="add">Isi sendiri</button><button class="quiet" type="button" data-do="demo">Lihat contoh</button></div></div>${muka.art()}</section>`;
+    muka.wire(app);
+  }
+  // Ditawarkan setelah ada tagihan, saat gunanya sudah jelas.
+  const reminderCard = (state) => (state.pengingat || !state.subscriptions.length || pengingat.dismissed() ? '' : `<div class="ajakan">${muka.BELL}<p><b>Jangan sampai kena denda</b><span>Kami kabari di perangkat ini sebelum tagihan jatuh tempo.</span></p><button class="main" type="button" id="remind-on">Nyalakan pengingat</button><button class="link" type="button" id="remind-later">Nanti saja</button></div>`);
+  function wireHome() {
+    if (!$('#remind-on')) return;
+    $('#remind-on').onclick = () => pengingat.open().catch((e) => toast(e.message));
+    $('#remind-later').onclick = () => { pengingat.dismiss(); $('.ajakan').remove(); };
+  }
+  return { showAuth, openAccount, ready, emptyHome, reminderCard, wireHome };
 }

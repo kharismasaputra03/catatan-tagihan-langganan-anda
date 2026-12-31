@@ -15,15 +15,17 @@ async function world() {
   const store = (uid) => {
     if (!stores.has(uid)) {
       const map = new Map();
-      stores.set(uid, { map, get: async (k) => map.get(k), delete: async (k) => map.delete(k), put: async (k, v) => { for (const [a, b] of typeof k === 'object' ? Object.entries(k) : [[k, v]]) map.set(a, structuredClone(b)); } });
+      stores.set(uid, { map, setAlarm: async (t) => { map.alarm = t; }, deleteAlarm: async () => { map.alarm = null; }, get: async (k) => map.get(k), delete: async (k) => map.delete(k), put: async (k, v) => { for (const [a, b] of typeof k === 'object' ? Object.entries(k) : [[k, v]]) map.set(a, structuredClone(b)); } });
     }
     return stores.get(uid);
   };
   const handler = directoryHandler(await openDirectory({
     sql: (q, ...v) => { const s = db.prepare(q); return /^\s*SELECT/i.test(q) ? s.all(...v) : (s.run(...v), []); },
-    key: 'kunci', masterCode: MASTER, now, erase: async (uid) => { stores.delete(uid); rooms.delete(uid); },
+    key: 'kunci', masterCode: MASTER, now, mute: async (uid) => (await rooms.get(uid))?.mute(), erase: async (uid) => { stores.delete(uid); rooms.delete(uid); },
   }));
-  const user = (uid) => ({ fetch: async (r) => { if (!rooms.has(uid)) rooms.set(uid, userHandler({ storage: store(uid), key: 'kunci', uid, now, today: () => '2026-12-31' })); return (await rooms.get(uid))(r); } });
+  const pushed = [];
+  const push = { status: 201 };
+  const user = (uid) => ({ fetch: async (r) => { if (!rooms.has(uid)) rooms.set(uid, userHandler({ storage: store(uid), key: 'kunci', uid, now, today: () => new Date(clock + 7 * 3600e3).toISOString().slice(0, 10), fetch: async (url, o) => { pushed.push({ url, ...o }); return new Response(null, { status: push.status }); } })); return (await rooms.get(uid))(r); } });
   function browser(ip = '1.1.1.1') {
     let cookie = '';
     const call = async (method, path, body, headers = {}) => {
@@ -41,7 +43,7 @@ async function world() {
     assert.equal(r.status, 200, JSON.stringify(r.body));
     return Object.assign(call, { code: r.body.code });
   };
-  return { db, stores, browser, join, forward: (ms) => { clock += ms; } };
+  return { pushed, push, wake: async (uid) => (await rooms.get(uid)).alarm(), db, stores, browser, join, forward: (ms) => { clock += ms; } };
 }
 const bill = { name: 'Rahasia Ani', amount: 100000, nextDate: '2027-01-05', cycle: 'monthly' };
 
@@ -173,4 +175,42 @@ test('hapus akun: akun dan datanya hilang', async () => {
   assert.equal(stores.size, 0);
   for (const t of ['users', 'sessions', 'active']) assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
   assert.equal((await ani('GET', 'state')).status, 401);
+});
+
+test('pengingat: terkirim tepat hari, tanpa isi tagihan, hanya ke layanan push resmi', async () => {
+  const { db, stores, pushed, push, wake, join, forward } = await world();
+  const ani = await join('ani'), budi = await join('budi');
+  const uid = db.prepare("SELECT id FROM users WHERE name = 'ani'").get().id;
+  await ani('POST', 'subscriptions', bill); // jatuh tempo 5 Januari, hari ini 31 Desember 12.00 WIB
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/abc';
+  const on = (e, more) => ani('POST', 'pengingat', { endpoint: e, days: [3, 0], hour: 8, amount: false, ...more });
+  for (const bad of ['http://fcm.googleapis.com/x', 'https://jahat.test/x', 'https://fcm.googleapis.com.jahat.test/', 'https://127.0.0.1/', 'https://fcm.googleapis.com:8443/', 'x']) assert.equal((await on(bad)).status, 400, bad);
+  assert.equal((await on(endpoint, { days: [] })).status, 400);
+  assert.equal((await on(endpoint, { hour: 99 })).status, 400);
+  const set = await on(endpoint);
+  assert.equal(set.body.devices, 1);
+  assert.ok(!JSON.stringify(set.body).includes('private') && !JSON.stringify((await ani('GET', 'ekspor')).body).includes('fcm'));
+  assert.equal(new Date(stores.get(uid).map.alarm).toISOString(), '2027-01-01T01:00:00.000Z');
+  forward(20 * 3600e3); await wake(uid);
+  assert.equal(pushed.length, 0, 'H-4 tidak diingatkan');
+  forward(24 * 3600e3); await wake(uid);
+  assert.equal(pushed.length, 1, 'H-3 diingatkan');
+  const { headers, body, url } = pushed[0];
+  assert.equal(url, endpoint);
+  assert.equal(body, undefined);
+  const [, jwt, k] = headers.Authorization.match(/^vapid t=(.+), k=(.+)$/);
+  const [h, p, sig] = jwt.split('.');
+  const key = await crypto.subtle.importKey('raw', Buffer.from(k, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, Buffer.from(sig, 'base64url'), Buffer.from(`${h}.${p}`)));
+  assert.equal(JSON.parse(Buffer.from(p, 'base64url')).aud, 'https://fcm.googleapis.com');
+  assert.deepEqual((await ani('GET', 'pengingat')).body.pesan, { title: 'Tagihan Rahasia Ani 3 hari lagi', body: 'Ketuk untuk melihat rinciannya.' });
+  assert.match((await on(endpoint, { amount: true })).body.pesan.body, /Rp 100\.000/);
+  assert.equal((await budi('GET', 'pengingat')).body.pesan.title, 'Pengingat sudah aktif');
+  assert.equal((await budi('POST', 'pengingat/uji')).status, 400);
+  push.status = 410; // perangkat sudah mencabut izin
+  await ani('POST', 'pengingat/uji');
+  assert.equal((await ani('GET', 'state')).body.pengingat, 0);
+  push.status = 201; await on(endpoint);
+  assert.equal((await ani('POST', 'pengingat/mati', { endpoint })).body.devices, 0);
+  assert.equal(stores.get(uid).map.alarm, null);
 });

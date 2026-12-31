@@ -15,7 +15,7 @@
     "deploy:web": "npm run build && wrangler pages deploy dist --project-name nota-langganan --branch main",
     "build:publik": "node cloudflare/publik/build.js",
     "deploy:publik-mesin": "wrangler deploy -c cloudflare/publik/wrangler.toml",
-    "deploy:publik-web": "npm run build:publik && wrangler pages deploy dist-publik --project-name nota-tagihan --branch main"
+    "deploy:publik-web": "npm run build:publik && wrangler pages deploy dist-publik --project-name cek-tagihanmu --branch main"
   },
   "dependencies": {
     "imapflow": "^2.15.1",

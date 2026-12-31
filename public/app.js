@@ -20,7 +20,7 @@ async function request(method, path, body) {
   let res;
   try {
     res = await fetch(`/api/${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) });
-  } catch { throw new Error(['localhost', '127.0.0.1'].includes(location.hostname) ? 'Nota tidak berjalan. Jalankan "npm start" di terminal, lalu muat ulang halaman ini.' : 'Tidak bisa menghubungi server. Periksa koneksi internet, lalu muat ulang halaman ini.'); }
+  } catch { throw new Error(['localhost', '127.0.0.1'].includes(location.hostname) ? 'Cek Tagihanmu tidak berjalan. Jalankan "npm start" di terminal, lalu muat ulang halaman ini.' : 'Tidak bisa menghubungi server. Periksa koneksi internet, lalu muat ulang halaman ini.'); }
   const data = await res.json();
   if (!res.ok) throw Object.assign(new Error(data.error), { auth: res.status === 401 && path !== 'auth/login' });
   return data;
@@ -47,7 +47,7 @@ async function openPublik() {
   if (publik) return publik;
   const { createPublik } = await import('./akun.js');
   $('#connect').textContent = 'Tempel pesan';
-  publik = createPublik({ $, app, esc, request, toast, openSheet, sheetTop, dateText, sheet, logo, money,
+  publik = createPublik({ $, app, esc, request, toast, act, openSheet, sheetTop, dateText, sheet, logo, money,
     reset() { state = { today: '', accounts: [], subscriptions: [] }; Object.assign(view, { status: 'active', query: '', account: '', method: '' }); },
     home() { state = { ...state, today: '' }; return refresh(); },
     demo: enterDemo, paste: openPaste });
@@ -65,7 +65,7 @@ async function showAuth() {
   } catch (e) { toast(e.message); return; }
   document.querySelector('.bar nav').hidden = true;
   app.innerHTML = `<form class="auth" id="auth" style="max-width:360px;margin:12vh auto;display:grid;gap:14px">
-    <h1 style="font-size:1.4rem;margin:0">${setup ? 'Buat kata sandi Nota' : 'Masuk ke Nota'}</h1>
+    <h1 style="font-size:1.4rem;margin:0">${setup ? 'Buat kata sandi Cek Tagihanmu' : 'Masuk ke Cek Tagihanmu'}</h1>
     <p style="margin:0;opacity:.75">${setup ? 'Kata sandi ini melindungi akses ke email yang nanti Anda hubungkan. Minimal 8 karakter, dan simpan baik-baik.' : 'Masukkan kata sandi Anda.'}</p>
     <input id="auth-pw" type="password" autocomplete="${setup ? 'new-password' : 'current-password'}" placeholder="Kata sandi" required minlength="${setup ? 8 : 1}">
     <button class="main" type="submit">${setup ? 'Simpan dan masuk' : 'Masuk'}</button>
@@ -160,17 +160,19 @@ function render() {
   if (demo) {
     $('#demo-note').innerHTML = hosted ? 'Semua data di sini contoh. Perubahan hilang saat halaman dimuat ulang.' : 'Semua data di sini contoh. <button class="link" id="leave-demo" type="button">Tutup contoh</button>';
   }
+  if (publik && !state.subscriptions.length) { publik.emptyHome(); return; }
   if (!state.accounts.length && !state.subscriptions.length) {
-    app.innerHTML = `<section class="welcome"><div><div><h1>${publik ? 'Mulai dari satu tagihan' : 'Semua langganan Anda dalam satu tempat'}</h1>
-      <p>${publik ? 'Salin SMS, WhatsApp, atau email tagihan, lalu tempel di sini. Nota mengisi nama, nominal, dan jatuh temponya, dan mengingatkan sisa cicilan Anda.' : 'Hubungkan Gmail atau iCloud. Nota membaca email tagihan setahun terakhir, lalu mencatat nama layanan, nominal, dan tanggal perpanjangannya.'}</p>
-      <div class="actions"><button class="main" type="button" data-do="connect">${publik ? 'Tempel pesan tagihan' : 'Hubungkan email'}</button>${publik ? '<button class="quiet" type="button" data-do="add">Isi sendiri</button>' : ''}<button class="quiet" type="button" data-do="demo">Lihat contoh</button></div></div>
+    app.innerHTML = `<section class="welcome"><div><div><h1>Semua langganan Anda dalam satu tempat</h1>
+      <p>Hubungkan Gmail atau iCloud. Cek Tagihanmu membaca email tagihan setahun terakhir, lalu mencatat nama layanan, nominal, dan tanggal perpanjangannya.</p>
+      <div class="actions"><button class="main" type="button" data-do="connect">Hubungkan email</button><button class="quiet" type="button" data-do="demo">Lihat contoh</button></div></div>
       <div class="sample" aria-hidden="true">${[['Spotify', 54990], ['Netflix', 120000], ['iCloud+', 49000], ['Per bulan', 223990]].map(([n, a]) => `<div>${n === 'Per bulan' ? '' : `<span class="mark">${logo({ name: n })}</span>`}<span>${n}</span><span>${money(a, 'IDR')}</span></div>`).join('')}</div></div></section>`;
     return;
   }
   const keep = document.activeElement?.id;
   const caret = keep === 'q' ? document.activeElement.selectionStart : null;
   const scroll = $('.rail')?.scrollLeft ?? 0;
-  app.innerHTML = summary() + `<div class="list-area">${need()}${accounts()}${tools()}<ul class="rows" id="rows"></ul></div>`;
+  app.innerHTML = summary() + `<div class="list-area">${publik && !demo ? publik.reminderCard(state) : ''}${need()}${accounts()}${tools()}<ul class="rows" id="rows"></ul></div>`;
+  if (publik) publik.wireHome(state);
   $('.rail').scrollLeft = scroll;
   renderRows();
   if (keep && !panel.open && !sheet.open) {
@@ -424,7 +426,7 @@ function openLoan(s, draft) {
     <label>Sudah dibayar<input id="l-paid" type="number" inputmode="numeric" min="0" max="360" value="${esc(v.paid ?? v.paidCount ?? 0)}"></label></div>
     <div class="pair"><label>Nomor HP terdaftar<input id="l-phone" type="tel" autocomplete="off" maxlength="20" placeholder="Boleh dikosongkan" value="${esc(v.phone)}"></label>
     <label>Bayar lewat<input id="l-method" list="methods" autocomplete="off" maxlength="40" placeholder="DANA, BCA, …" value="${esc(v.method)}"></label></div>${METHOD_LIST}
-    <p class="help">Nomor HP hanya untuk mengelompokkan catatan. Nota tidak masuk ke akun paylater Anda. Jangan simpan PIN atau OTP di sini.</p>
+    <p class="help">Nomor HP hanya untuk mengelompokkan catatan. Cek Tagihanmu tidak masuk ke akun paylater Anda. Jangan simpan PIN atau OTP di sini.</p>
     <p class="problem" role="alert" hidden></p>
     <button class="main">${s ? 'Simpan perubahan' : 'Tambah cicilan'}</button></form>`);
   if (!s) kindEvents(draft);
@@ -471,8 +473,8 @@ function openPaste(text = '') {
 
 /* ---------- Hubungkan email ---------- */
 const GUIDE = {
-  gmail: ['<li>Aktifkan Verifikasi 2 Langkah di akun Google Anda.</li><li>Buka <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">halaman sandi aplikasi Google</a>, beri nama "Nota", lalu buat.</li><li>Salin 16 huruf yang muncul ke kolom di bawah.</li>'],
-  icloud: ['<li>Buka <a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com</a>, lalu masuk.</li><li>Pilih Masuk dan Keamanan, lalu Kata Sandi Khusus App.</li><li>Buat dengan nama "Nota", lalu salin hasilnya ke kolom di bawah.</li>'],
+  gmail: ['<li>Aktifkan Verifikasi 2 Langkah di akun Google Anda.</li><li>Buka <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">halaman sandi aplikasi Google</a>, beri nama "Cek Tagihanmu", lalu buat.</li><li>Salin 16 huruf yang muncul ke kolom di bawah.</li>'],
+  icloud: ['<li>Buka <a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com</a>, lalu masuk.</li><li>Pilih Masuk dan Keamanan, lalu Kata Sandi Khusus App.</li><li>Buat dengan nama "Cek Tagihanmu", lalu salin hasilnya ke kolom di bawah.</li>'],
 };
 const guess = (email) => (/@(icloud|me|mac)\.com$/i.test(email) ? 'icloud' : /@(gmail|googlemail)\.com$/i.test(email) ? 'gmail' : null);
 
@@ -481,7 +483,7 @@ function openConnect() {
   if (demo && publik) { leaveDemo(); return; }
   if (demo) {
     openSheet(`${sheetTop('Hubungkan email')}<p style="margin:16px 0 22px">${hosted
-      ? 'Halaman contoh ini tidak bisa membaca email. Untuk menghubungkan Gmail atau iCloud, jalankan Nota di komputer Anda dan ikuti petunjuk di README.'
+      ? 'Halaman contoh ini tidak bisa membaca email. Untuk menghubungkan Gmail atau iCloud, jalankan Cek Tagihanmu di komputer Anda dan ikuti petunjuk di README.'
       : 'Tutup contoh dulu untuk menghubungkan email Anda sendiri.'}</p>${hosted ? '' : '<button class="main" type="button" id="exit">Tutup contoh</button>'}`);
     const exit = $('#exit', sheet);
     if (exit) exit.onclick = () => { sheet.close(); leaveDemo().then(openConnect); };
@@ -492,7 +494,7 @@ function openConnect() {
     <label>Layanan email<select id="c-provider"><option value="gmail">Gmail</option><option value="icloud">iCloud</option></select></label>
     <ol class="steps"></ol>
     <label>App password<input id="c-pass" type="password" autocomplete="off"></label>
-    <p class="help">Nota hanya membaca email. App password disimpan terenkripsi dan bisa Anda cabut kapan saja dari akun Google atau Apple.</p>
+    <p class="help">Cek Tagihanmu hanya membaca email. App password disimpan terenkripsi dan bisa Anda cabut kapan saja dari akun Google atau Apple.</p>
     <p class="problem" role="alert" hidden></p>
     <button class="main">Hubungkan email</button><button class="link" type="button" id="c-paste">Atau tempel pesan tagihan</button></form>`);
   $('#c-paste').onclick = () => openPaste();
@@ -554,7 +556,7 @@ app.addEventListener('click', (e) => {
   if (what === 'demo') enterDemo();
   if (scan) act('POST', `scan/${scan}`);
   if (cut) {
-    if (b.dataset.sure) act('DELETE', `accounts/${cut}`, undefined, 'Email diputuskan, datanya dihapus dari Nota');
+    if (b.dataset.sure) act('DELETE', `accounts/${cut}`, undefined, 'Email diputuskan, datanya dihapus dari Cek Tagihanmu');
     else { b.dataset.sure = 1; b.textContent = 'Klik lagi untuk memutuskan dan menghapus datanya'; }
   }
   if (status) {

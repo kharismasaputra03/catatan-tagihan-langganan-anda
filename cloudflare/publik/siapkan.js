@@ -17,6 +17,6 @@ if (!have.has('MASTER_CODE') || process.argv.includes('--kode-baru')) {
   const code = Array.from({ length: 20 }, () => letters[randomInt(30)]).join('').replace(/.{5}(?=.)/g, '$&-');
   put('MASTER_CODE', code);
   const file = fileURLToPath(new URL('../../KODE-MASTER.txt', import.meta.url));
-  writeFileSync(file, `Kode master Nota (sekali pakai):\r\n\r\n${code}\r\n\r\nCara memakai: daftar dan masuk di Nota, buka Akun, pilih "Masukkan kode master".\r\nHapus berkas ini setelah dipakai.\r\n`);
+  writeFileSync(file, `Kode master Cek Tagihanmu (sekali pakai):\r\n\r\n${code}\r\n\r\nCara memakai: daftar dan masuk di Cek Tagihanmu, buka Akun, pilih "Masukkan kode master".\r\nHapus berkas ini setelah dipakai.\r\n`);
   console.log('Kode master disimpan di KODE-MASTER.txt');
 } else console.log('MASTER_CODE sudah ada, tidak diubah');

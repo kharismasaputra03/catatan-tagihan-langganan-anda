@@ -6,3 +6,7 @@
 .page ul, .page ol { padding-inline-start: 22px; }
 .page li + li { margin-top: 6px; }
 .foot-links { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 40px !important; }
+.kendala { list-style: none; padding: 0 !important; margin: 20px 0 !important; display: grid; gap: 10px; }
+.kendala li { margin: 0 !important; }
+.kendala a { display: flex; align-items: center; min-height: 56px; padding: 0 20px; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font-weight: 600; text-decoration: none; }
+.kendala a:hover { box-shadow: inset 0 0 0 2px #0b8f6a; }

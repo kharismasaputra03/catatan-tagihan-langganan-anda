@@ -13,4 +13,4 @@ server.on('error', (e) => {
   console.error(e.code === 'EADDRINUSE' ? `Port ${port} sedang dipakai. Coba: PORT=${port + 1} npm start` : e.message);
   process.exit(1);
 });
-server.listen(port, '127.0.0.1', () => console.log(`Nota siap di http://localhost:${port}`));
+server.listen(port, '127.0.0.1', () => console.log(`Cek Tagihanmu siap di http://localhost:${port}`));

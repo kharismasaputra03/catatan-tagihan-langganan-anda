@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Nota: catatan tagihan",
-  "short_name": "Nota",
+  "name": "Cek Tagihanmu",
+  "short_name": "Cek Tagihanmu",
   "description": "Catat langganan, paylater, dan cicilan dalam satu tempat.",
   "lang": "id",
   "start_url": "/",

@@ -1,5 +1,5 @@
 // Tampilan bisa dibuka saat internet terputus. Data (/api) tidak pernah disimpan di perangkat.
-const CACHE = 'nota-tampilan-1';
+const CACHE = 'nota-tampilan-2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE && k !== 'nota-titipan') await caches.delete(k);
@@ -29,4 +29,21 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   if (e.request.method === 'POST' && url.pathname === '/bagikan') e.respondWith(shared(e.request));
   else if (e.request.method === 'GET') e.respondWith(show(e.request));
+});
+
+// Pengingat. Push-nya kosong; teksnya diambil dari Cek Tagihanmu memakai sesi pengguna.
+self.addEventListener('push', (e) => e.waitUntil((async () => {
+  let text = { title: 'Waktunya cek tagihan', body: 'Buka Cek Tagihanmu untuk melihat yang jatuh tempo.' };
+  try {
+    const res = await fetch('/api/pengingat');
+    if (res.ok) text = (await res.json()).pesan;
+  } catch { /* tanpa internet: pakai teks umum */ }
+  await self.registration.showNotification(text.title, { body: text.body, icon: '/ikon/ikon-192.png', badge: '/ikon/lencana-96.png', tag: 'pengingat', renotify: true, lang: 'id' });
+})()));
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: 'window' });
+    return open ? open.focus() : self.clients.openWindow('/');
+  })());
 });

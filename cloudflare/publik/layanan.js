@@ -1,4 +1,5 @@
 import { Bad, createApi } from '../../src/api.js';
+import { createReminder } from './pengingat.js';
 import { openData, openLogos, wib } from '../app.js';
 
 const json = (status, body, extra) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra } });
@@ -40,7 +41,7 @@ export function gateway(request, { directory, user }) {
     headers.delete('cookie');
     headers.set('x-nota-uid', uid);
     const res = await user(uid).fetch(new Request(request, { headers }));
-    if (!res.ok || name === 'logo' || name === 'ekspor') return res;
+    if (!res.ok || ['logo', 'ekspor', 'pengingat'].includes(name)) return res;
     return json(200, { ...(await res.json()), login: true, publik: true, user: account });
   });
 }
@@ -62,8 +63,9 @@ export async function userHandler({ storage, key, uid, fetch = globalThis.fetch.
   if (!key || !uid) throw new Error('Kunci atau pengguna tidak ada');
   const { data, save } = await openData({ storage, kv: { get: async () => null }, key: `${key}:${uid}` });
   const api = createApi({ data, save, mailbox: null, today, logos: openLogos(storage, fetch) });
+  const reminder = createReminder({ data, save, storage, uid, today, fetch, now, subscriptions: async () => (await api.call('GET', 'state')).subscriptions });
   let spent = { until: 0, n: 0 };
-  return (request) => guard(async () => {
+  const handle = (request) => guard(async () => {
     if (request.headers.get('x-nota-uid') !== uid) throw new Bad('Alamat tidak ditemukan.', 404);
     if (spent.until < now()) spent = { until: now() + 60e3, n: 0 };
     if (++spent.n > 240) throw new Bad('Terlalu banyak permintaan. Tunggu sebentar.', 429);
@@ -76,6 +78,8 @@ export async function userHandler({ storage, key, uid, fetch = globalThis.fetch.
       const { overrides, manual, payments } = data;
       return json(200, { dibuat: today(), catatan: manual, pembayaran: payments, koreksi: overrides }, { 'Content-Disposition': `attachment; filename="nota-${today()}.json"` });
     }
-    return json(200, await api.call(request.method, name, id, await readBody(request)));
+    if (name === 'pengingat') return json(200, await reminder.route(request.method, id, await readBody(request)));
+    return json(200, { ...(await api.call(request.method, name, id, await readBody(request))), pengingat: reminder.count() });
   });
+  return Object.assign(handle, { alarm: reminder.alarm, mute: reminder.mute });
 }

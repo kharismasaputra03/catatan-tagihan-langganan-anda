@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NO
 CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);`;
 
 // sql(query, ...nilai) -> baris; erase(uid) menghapus ruang data milik satu pengguna.
-export async function openDirectory({ sql, key, masterCode, erase, now = () => Date.now() }) {
+export async function openDirectory({ sql, key, masterCode, erase, mute = async () => {}, now = () => Date.now() }) {
   if (!key) throw new Error('NOTA_KEY belum dipasang');
   const mac = await crypto.subtle.importKey('raw', enc.encode(`nota-direktori:${key}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const seal = async (kind, value) => b64url(new Uint8Array(await crypto.subtle.sign('HMAC', mac, enc.encode(`${kind}:${value}`))));
@@ -224,13 +224,13 @@ export async function openDirectory({ sql, key, masterCode, erase, now = () => D
     };
   }
   const master = {
-    blokir(user, body) {
+    async blokir(user, body) {
       const target = one('SELECT * FROM users WHERE id = ?', String(body.id ?? ''));
       if (!target) throw new Bad('Pengguna tidak ditemukan.', 404);
       if (target.role === 'master') throw new Bad('Akun master tidak bisa diblokir.', 403);
       const blocked = body.blocked === true;
       sql('UPDATE users SET status = ? WHERE id = ?', blocked ? 'blocked' : 'active', target.id);
-      if (blocked) sql('DELETE FROM sessions WHERE uid = ?', target.id);
+      if (blocked) { sql('DELETE FROM sessions WHERE uid = ?', target.id); await mute(target.id); }
       log(user.name, blocked ? 'memblokir' : 'membuka blokir', target.name);
     },
     // Untuk permintaan hapus dari orang yang tidak bisa masuk. Harus diblokir dulu supaya tidak terjadi karena salah tekan.
