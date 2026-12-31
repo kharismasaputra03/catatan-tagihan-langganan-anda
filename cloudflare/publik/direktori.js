@@ -161,6 +161,11 @@ export async function openDirectory({ sql, key, masterCode, erase, now = () => D
     refund();
   }
 
+  async function remove(uid) {
+    await erase(uid); // data dulu; bila gagal, akun masih ada untuk mencoba lagi
+    for (const [table, column] of [['sessions', 'uid'], ['active', 'uid'], ['users', 'id']]) sql(`DELETE FROM ${table} WHERE ${column} = ?`, uid);
+  }
+
   const account = {
     async sandi(user, body) {
       await confirm(user, body.old);
@@ -180,10 +185,7 @@ export async function openDirectory({ sql, key, masterCode, erase, now = () => D
     async hapus(user, body) {
       await confirm(user, body.password);
       if (user.role === 'master') throw new Bad('Akun master tidak bisa dihapus dari sini.', 403);
-      await erase(user.id); // data dulu; bila gagal, akun masih ada untuk mencoba lagi
-      sql('DELETE FROM sessions WHERE uid = ?', user.id);
-      sql('DELETE FROM active WHERE uid = ?', user.id);
-      sql('DELETE FROM users WHERE id = ?', user.id);
+      await remove(user.id);
       return [{ ok: true }, cookie('', 0)];
     },
     async master(user, body) {
@@ -231,6 +233,14 @@ export async function openDirectory({ sql, key, masterCode, erase, now = () => D
       if (blocked) sql('DELETE FROM sessions WHERE uid = ?', target.id);
       log(user.name, blocked ? 'memblokir' : 'membuka blokir', target.name);
     },
+    // Untuk permintaan hapus dari orang yang tidak bisa masuk. Harus diblokir dulu supaya tidak terjadi karena salah tekan.
+    async hapus(user, body) {
+      const target = one("SELECT * FROM users WHERE id = ? AND role = 'user'", String(body.id ?? ''));
+      if (!target) throw new Bad('Pengguna tidak ditemukan.', 404);
+      if (target.status !== 'blocked') throw new Bad('Blokir dulu pengguna ini.', 409);
+      await remove(target.id);
+      log(user.name, 'menghapus akun', target.name);
+    },
     pendaftaran(user, body) {
       const open = body.open === true;
       sql("INSERT INTO settings (k, v) VALUES ('open', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", open ? '1' : '0');
@@ -262,7 +272,7 @@ export async function openDirectory({ sql, key, masterCode, erase, now = () => D
         if (!get) {
           const run = own(master, action);
           if (!run) throw new Bad('Alamat tidak ditemukan.', 404);
-          run(user, body);
+          await run(user, body);
         }
         return [dashboard(params)];
       }

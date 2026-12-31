@@ -129,7 +129,7 @@ test('sesi: keluar, ganti sandi, kedaluwarsa, dan kode pemulihan sekali pakai', 
 });
 
 test('master: hanya lewat kode sekali pakai, melihat angka tanpa isi tagihan, bisa memblokir', async () => {
-  const { browser, join, forward } = await world();
+  const { stores, browser, join, forward } = await world();
   const bos = await join('bos.nota'), ani = await join('ani'), budi = await join('budi');
   await ani('POST', 'subscriptions', bill);
   for (const m of ['GET', 'POST']) assert.equal((await ani(m, m === 'GET' ? 'master' : 'master/pendaftaran', { open: false })).status, 404);
@@ -144,16 +144,23 @@ test('master: hanya lewat kode sekali pakai, melihat angka tanpa isi tagihan, bi
   assert.equal((await bos('POST', 'master/blokir', { id, blocked: true })).body.blocked, 1);
   assert.equal((await ani('GET', 'state')).status, 401);
   assert.equal((await ani('POST', 'auth/masuk', { name: 'ani', password: 'kopi susu pagi' })).status, 403);
+  assert.equal((await ani('POST', 'master/hapus', { id })).status, 401);
   await bos('POST', 'master/blokir', { id, blocked: false });
+  assert.equal((await bos('POST', 'master/hapus', { id })).status, 409, 'harus diblokir dulu');
   assert.equal((await ani('POST', 'auth/masuk', { name: 'ani', password: 'kopi susu pagi' })).status, 200);
   const citra = () => browser()('POST', 'auth/daftar', { name: 'citra', password: 'kopi susu pagi', setuju: true });
   assert.equal((await citra()).status, 403, 'tertutup begitu master aktif');
   assert.equal((await bos('POST', 'master/pendaftaran', { open: true })).body.open, true);
   assert.equal((await citra()).status, 200);
   await bos('POST', 'master/pendaftaran', { open: false });
+  const budiId = (await bos('GET', 'master?q=budi')).body.users[0].id;
+  await budi('POST', 'subscriptions', bill);
+  await bos('POST', 'master/blokir', { id: budiId, blocked: true });
+  assert.equal((await bos('POST', 'master/hapus', { id: budiId })).body.found, 3);
+  assert.ok(!stores.has(budiId), 'datanya ikut terhapus');
   forward(8 * 86400e3);
   const later = (await bos('GET', 'master')).body;
-  assert.deepEqual([later.activeToday, later.active7, later.active30, later.new7], [1, 1, 3, 0]); // citra mendaftar tapi belum pernah membuka Nota
+  assert.deepEqual([later.activeToday, later.active7, later.active30, later.new7], [1, 1, 2, 0]); // citra mendaftar tapi belum pernah membuka Nota
 });
 
 test('hapus akun: akun dan datanya hilang', async () => {
