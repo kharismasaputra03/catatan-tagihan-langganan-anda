@@ -17,14 +17,9 @@ Status: bahan di folder ini siap dipakai. Persetujuan diputuskan peninjau Google
 
 ## Play Store
 1. Daftar di play.google.com/console dan verifikasi identitas.
-2. Di pwabuilder.com, masukkan alamat Cek Tagihanmu, pilih Android. Tentukan nama paket (tidak bisa diganti lagi). Simpan berkas kunci (`.keystore`) dan sandinya di tempat aman, jangan pernah diunggah ke GitHub.
+2. Berkas aplikasi dibuat dari folder `android/` (nama paket `com.cektagihanmu.app`, tidak bisa diganti lagi setelah diunggah). `android/tanda-tangan.ps1` menandatanganinya di laptop pemilik. Hasilnya di folder `UNTUK-PLAYSTORE`, kuncinya di `KUNCI-PLAYSTORE`. Kunci dan sandinya tidak boleh masuk GitHub.
 3. Unggah berkas `.aab` ke pengujian tertutup. Akun pribadi baru wajib punya 12 penguji selama 14 hari berturut-turut sebelum bisa mengajukan rilis produksi.
-4. Di Play Console, buka penandatanganan aplikasi, salin sidik jari SHA-256, lalu buat `cloudflare/publik/statis/.well-known/assetlinks.json`:
-   ```json
-   [{ "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": { "namespace": "android_app", "package_name": "NAMA.PAKET", "sha256_cert_fingerprints": ["SIDIK:JARI"] } }]
-   ```
-   Tanpa berkas ini, bilah alamat browser tetap terlihat di aplikasi.
+4. Di Play Console, buka penandatanganan aplikasi, salin sidik jari SHA-256 **kunci penandatanganan aplikasi**, lalu tambahkan ke `sha256_cert_fingerprints` di `cloudflare/publik/statis/.well-known/assetlinks.json` (jangan hapus yang sudah ada). Tanpa ini, bilah alamat browser terlihat di aplikasi yang diunduh dari Play Store.
 
 ### Jawaban formulir Keamanan data
 | Pertanyaan | Jawaban |
