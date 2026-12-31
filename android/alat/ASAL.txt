@@ -1,0 +1,1 @@
+apksigner.jar berasal dari Android SDK Build-Tools 36.0.0 (Google, lisensi Apache 2.0).
