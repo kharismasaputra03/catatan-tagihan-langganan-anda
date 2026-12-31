@@ -165,7 +165,9 @@ export function createPublik({ $, app, esc, request, toast, act, openSheet, shee
 
   // Teks yang dibagikan dari aplikasi lain (Android) dititipkan service worker di cache.
   async function ready() {
-    if (!new URLSearchParams(location.search).has('bagikan')) return;
+    const asked = new URLSearchParams(location.search);
+    if (asked.has('tambah')) { history.replaceState(null, '', '/'); openAdd(); return; } // pintasan di ikon aplikasi
+    if (!asked.has('bagikan')) return;
     history.replaceState(null, '', '/');
     const cache = await caches.open('nota-titipan');
     const text = await (await cache.match('/titipan'))?.text();

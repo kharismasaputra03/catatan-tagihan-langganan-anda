@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nama">Cek Tagihanmu</string>
+    <string name="alamat" translatable="false">https://cek-tagihanmu.pages.dev/</string>
+    <string name="tempel">Tambah tagihan</string>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://cek-tagihanmu.pages.dev\"}}]</string>
+    <string name="bagikan" translatable="false">{\"action\":\"https://cek-tagihanmu.pages.dev/bagikan\",\"method\":\"POST\",\"enctype\":\"multipart/form-data\",\"params\":{\"title\":\"judul\",\"text\":\"teks\",\"url\":\"tautan\"}}</string>
+    <color name="bilah">#dbe9ff</color>
+    <color name="latar">#ffffff</color>
+    <color name="biru">#2459d6</color>
+    <style name="Tema" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/latar</item></style>
+</resources>

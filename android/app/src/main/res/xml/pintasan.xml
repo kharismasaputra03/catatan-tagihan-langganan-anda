@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="tambah" android:enabled="true" android:icon="@mipmap/ikon" android:shortcutShortLabel="@string/tempel">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.cektagihanmu.app" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" android:data="https://cek-tagihanmu.pages.dev/?tambah=1" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

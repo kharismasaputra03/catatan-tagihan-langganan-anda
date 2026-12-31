@@ -9,3 +9,9 @@ KODE-MASTER.txt
 .nota/
 data.enc*
 kunci
+
+android/.gradle/
+android/app/build/
+android/build/
+*.jks
+*.keystore

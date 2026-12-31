@@ -1,0 +1,15 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.cektagihanmu.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.cektagihanmu.app' // tidak bisa diganti setelah diunggah ke Play Store
+        minSdk 23
+        targetSdk 36
+        versionCode 1 // naikkan tiap kali mengunggah versi baru
+        versionName '1.0.0'
+    }
+    buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2' }
