@@ -13,6 +13,15 @@ const head = `<link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#dbe9ff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#10131f" media="(prefers-color-scheme: dark)">
 <meta name="description" content="Catat langganan, paylater, dan cicilan dalam satu tempat.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Cek Tagihanmu">
+<meta property="og:title" content="Cek Tagihanmu: semua tagihan di satu tempat">
+<meta property="og:description" content="Catat langganan, paylater, dan cicilan. Diingatkan sebelum jatuh tempo. Gratis.">
+<meta property="og:url" content="https://cek-tagihanmu.pages.dev/">
+<meta property="og:image" content="https://cek-tagihanmu.pages.dev/ikon/pratinjau.jpg">
+<meta property="og:image:width" content="1024">
+<meta property="og:image:height" content="500">
+<meta name="twitter:card" content="summary_large_image">
 `;
 const index = read('../../public/index.html');
 if (!index.includes('<script src="theme.js">')) throw new Error('index.html berubah, sesuaikan build.js');
