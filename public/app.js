@@ -161,7 +161,7 @@ function render() {
   if (demo) {
     $('#demo-note').innerHTML = hosted ? 'Semua data di sini contoh. Perubahan hilang saat halaman dimuat ulang.' : 'Semua data di sini contoh. <button class="link" id="leave-demo" type="button">Tutup contoh</button>';
   }
-  if (publik && !state.subscriptions.length) { publik.emptyHome(); return; }
+  if (publik && !state.subscriptions.length && !state.accounts.length) { publik.emptyHome(); return; }
   if (!state.accounts.length && !state.subscriptions.length) {
     app.innerHTML = `<section class="welcome"><div><div><h1>Semua langganan Anda dalam satu tempat</h1>
       <p>Hubungkan Gmail atau iCloud. Cek Tagihanmu membaca email tagihan setahun terakhir, lalu mencatat nama layanan, nominal, dan tanggal perpanjangannya.</p>
@@ -172,7 +172,7 @@ function render() {
   const keep = document.activeElement?.id;
   const caret = keep === 'q' ? document.activeElement.selectionStart : null;
   const scroll = $('.rail')?.scrollLeft ?? 0;
-  app.innerHTML = summary() + `<div class="list-area">${publik && !demo ? publik.reminderCard(state) : ''}${need()}${accounts()}${tools()}<ul class="rows" id="rows"></ul></div>`;
+  app.innerHTML = summary() + `<div class="list-area">${publik && !demo ? publik.reminderCard(state) : ''}${need()}${accounts()}${state.subscriptions.length ? tools() : ''}<ul class="rows" id="rows"></ul></div>`;
   if (publik) publik.wireHome(state);
   $('.rail').scrollLeft = scroll;
   renderRows();
@@ -242,7 +242,7 @@ function accounts() {
     let status = a.lastScan ? `Dipindai ${new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(a.lastScan))}` : 'Belum dipindai';
     if (s?.running) status = { connect: 'Menghubungkan…', list: `Mencari tagihan, ${s.done} dari ${s.total} email`, read: `Membaca tagihan, ${s.done} dari ${s.total}` }[s.phase];
     return `<li><strong>${esc(a.email)}</strong><span class="state">${status}</span>
-      ${s?.running ? (s.total ? `<progress max="${s.total}" value="${s.done}" aria-label="Kemajuan pemindaian"></progress>` : '')
+      ${s?.running ? `<progress ${s.total ? `max="${s.total}" value="${s.done}"` : ''} aria-label="Kemajuan pemindaian"></progress>`
       : `${demo ? '' : `<button class="link" type="button" id="scan-${a.id}" data-scan="${a.id}">Pindai ulang</button>`}<button class="link" type="button" id="cut-${a.id}" data-cut="${a.id}">Putuskan</button>`}
       ${s?.error ? `<span class="error">${esc(s.error)}</span>` : ''}
       ${a.truncated ? '<span class="error">Email tagihan terlalu banyak. Hanya 2.000 terbaru yang dibaca, pindai ulang untuk melanjutkan.</span>' : ''}</li>`;
@@ -281,7 +281,7 @@ function renderRows() {
     <span class="cost"><b>${s.amount == null ? 'Belum diketahui' : cash(s.amount, s.currency)}</b><small>${s.cycle ? CYCLE[s.cycle] : 'siklus belum diketahui'}${s.method ? `, ${esc(s.method)}` : ''}</small></span>
     <span class="when">${s.done ? '<b>Lunas</b>' : s.status === 'inactive' ? '<b>Tidak ada tagihan baru</b><small>Mungkin sudah berhenti</small>'
       : s.nextDate ? `<b>${dateText(s.nextDate)}</b><small>${s.status === 'trial' ? '<span class="tag trial">Uji coba</span> berakhir' : dateLabel(s)} ${relative(s.nextDate)} ${overdue(s) ? '<span class="tag late">Belum dibayar</span>' : s.estimated ? '<span class="tag">Perkiraan</span>' : ''}</small>` : '<b>Tanggal belum diketahui</b>'}</span>
-  </button></li>`).join('') || `<li class="none">${scanning ? 'Hasil akan muncul di sini setelah pemindaian selesai.' : q || view.account || view.method ? 'Tidak ada langganan yang cocok. Ubah pencarian atau filternya.' : view.status === 'off' ? 'Belum ada langganan yang berhenti.' : publik ? 'Belum ada catatan. Tempel pesan tagihan, atau tambahkan sendiri.' : 'Belum ada langganan yang ditemukan. Tambahkan secara manual, atau hubungkan email lain.'}</li>`;
+  </button></li>`).join('') || `<li class="none">${scanning ? 'Email sedang dibaca. Tagihan muncul di sini begitu ditemukan. Kotak masuk yang besar bisa perlu beberapa menit.' : q || view.account || view.method ? 'Tidak ada langganan yang cocok. Ubah pencarian atau filternya.' : view.status === 'off' ? 'Belum ada langganan yang berhenti.' : state.accounts.some((a) => a.scan?.error) ? 'Email belum berhasil dibaca. Lihat keterangan di atas, lalu pilih Pindai ulang.' : publik ? state.accounts.length ? 'Tidak ada tagihan yang ditemukan di email ini. Tempel pesan tagihan atau isi sendiri lewat Tambah tagihan.' : 'Belum ada catatan. Tempel pesan tagihan, atau tambahkan sendiri.' : 'Belum ada langganan yang ditemukan. Tambahkan secara manual, atau hubungkan email lain.'}</li>`;
 }
 
 /* ---------- Detail ---------- */
@@ -480,7 +480,11 @@ const GUIDE = {
 const guess = (email) => (/@(icloud|me|mac)\.com$/i.test(email) ? 'icloud' : /@(gmail|googlemail)\.com$/i.test(email) ? 'gmail' : null);
 
 function openConnect() {
-  if (demo && publik) { sheet.close(); leaveDemo(); return; }
+  if (demo && publik) {
+    sheet.close();
+    leaveDemo().then(() => (state.login ? openConnect() : toast('Daftar atau masuk dulu untuk menghubungkan email')));
+    return;
+  }
   if (demo) {
     openSheet(`${sheetTop('Hubungkan email')}<p style="margin:16px 0 22px">${hosted
       ? 'Halaman contoh ini tidak bisa membaca email. Untuk menghubungkan Gmail atau iCloud, jalankan Cek Tagihanmu di komputer Anda dan ikuti petunjuk di README.'

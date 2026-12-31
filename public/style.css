@@ -313,3 +313,6 @@ label.check { grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items
 .cara button:hover { box-shadow: inset 0 0 0 2px var(--main); }
 .cara b { display: block; } .cara span { color: var(--soft); font-size: 15px; }
 @media (min-width: 900px) { .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.accounts progress:not([value]) { appearance: none; border: 0; background: linear-gradient(90deg, var(--line) 25%, var(--main) 50%, var(--line) 75%) 0 / 300% 100%; animation: jalan 1.4s linear infinite; }
+.accounts progress:not([value])::-webkit-progress-bar { background: none; }
+@keyframes jalan { from { background-position: 100% 0; } to { background-position: -50% 0; } }
