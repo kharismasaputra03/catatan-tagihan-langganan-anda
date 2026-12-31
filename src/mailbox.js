@@ -8,7 +8,9 @@ export const PROVIDERS = {
   icloud: { host: 'imap.mail.me.com', port: 993, secure: true },
 };
 const MAX_MESSAGES = 2000;
-const MAX_BYTES = 1024 * 1024;
+// Isi tagihan ada di awal email; sisanya lampiran yang memang tidak dibaca.
+const MAX_BYTES = 256 * 1024;
+const BATCH = 50;
 
 function friendly(error) {
   if (error.authenticationFailed) return new Error('Email atau app password ditolak. Pastikan Anda memakai app password, bukan kata sandi biasa.');
@@ -40,26 +42,36 @@ async function pickFolders(client) {
   return ['INBOX', ...(archive ? [archive.path] : [])];
 }
 
-export function createMailbox(providers = PROVIDERS) {
+// toDate: tanggal kalender dari sebuah waktu. Di Cloudflare jamnya UTC, jadi diisi versi WIB.
+export function createMailbox(providers = PROVIDERS, { toDate = localToday } = {}) {
   return {
     async verify(account) {
       const client = await connect(account, providers);
       await client.logout();
     },
 
-    // seen: Set id email yang sudah dibaca. Mengembalikan { events, seen, truncated }.
-    async scan(account, { seen = new Set(), onProgress = () => {}, today = localToday() } = {}) {
+    // seen: Set id email yang sudah dibaca. cursors: UID terakhir per folder, supaya pindai
+    // ulang hanya melihat email baru. onBatch dipanggil tiap 50 email agar hasilnya bisa
+    // langsung disimpan. Mengembalikan { events, seen, cursors, truncated }.
+    async scan(account, { seen = new Set(), cursors = {}, onProgress = () => {}, onBatch, today = toDate(new Date()) } = {}) {
       const client = await connect(account, providers);
       try {
         const candidates = [];
         const known = new Set(seen);
+        const nextCursors = {};
         const folders = await pickFolders(client);
         for (const folder of folders) {
           // readOnly membuka folder dengan EXAMINE: status email tidak berubah.
           const lock = await client.getMailboxLock(folder, { readOnly: true });
           try {
-            const uids = await client.search({ since: addDays(today, -365) }, { uid: true });
-            if (!uids?.length) continue;
+            const uidValidity = String(client.mailbox.uidValidity);
+            const last = cursors[folder]?.uidValidity === uidValidity ? cursors[folder].uid : 0;
+            nextCursors[folder] = { uidValidity, uid: last };
+            const query = { since: addDays(today, -365), ...(last && { uid: `${last + 1}:*` }) };
+            // "n:*" selalu menyertakan email terakhir, jadi disaring lagi.
+            const uids = (await client.search(query, { uid: true }) || []).filter((uid) => uid > last);
+            if (!uids.length) continue;
+            nextCursors[folder].uid = uids.reduce((a, b) => Math.max(a, b));
             const wanted = new Set(uids);
             const range = `${uids.reduce((a, b) => Math.min(a, b))}:${uids.reduce((a, b) => Math.max(a, b))}`;
             let read = 0;
@@ -72,7 +84,7 @@ export function createMailbox(providers = PROVIDERS) {
               if (known.has(id) || !isCandidate({ from, subject })) continue;
               known.add(id);
               const when = new Date(m.envelope?.date || m.internalDate);
-              const date = localToday(Number.isNaN(when.getTime()) ? new Date(m.internalDate) : when);
+              const date = toDate(Number.isNaN(when.getTime()) ? new Date(m.internalDate) : when);
               candidates.push({ folder, uid: m.uid, id, from, subject, date });
             }
           } finally { lock.release(); }
@@ -90,8 +102,8 @@ export function createMailbox(providers = PROVIDERS) {
           try {
             const queue = [...mine.keys()];
             while (queue.length) {
-              // Per 100 email, supaya baris perintah tidak melewati batas server.
-              const batch = queue.splice(0, 100).join(',');
+              // Bertahap, supaya baris perintah tidak melewati batas server.
+              const batch = queue.splice(0, BATCH).join(',');
               for await (const m of client.fetch(batch, { uid: true, source: { start: 0, maxLength: MAX_BYTES } }, { uid: true })) {
                 const c = mine.get(m.uid);
                 if (!c || !m.source) continue;
@@ -102,10 +114,13 @@ export function createMailbox(providers = PROVIDERS) {
                 nextSeen.add(c.id);
                 onProgress({ phase: 'read', done: ++done, total: chosen.length });
               }
+              if (onBatch) await onBatch({ events: events.splice(0), seen: nextSeen });
             }
           } finally { lock.release(); }
         }
-        return { events, seen: nextSeen, truncated: candidates.length > chosen.length };
+        const truncated = candidates.length > chosen.length;
+        // Bila terpotong, penanda tidak dimajukan supaya sisanya terbaca pada pindaian berikutnya.
+        return { events, seen: nextSeen, cursors: truncated ? cursors : nextCursors, truncated };
       } catch (error) {
         throw friendly(error);
       } finally {

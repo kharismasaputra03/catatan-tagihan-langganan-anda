@@ -2,7 +2,7 @@ import { SERVICES, PROCESSORS, STORES, ONE_OFF, onDomain, findService } from './
 import { daysBetween } from '../public/core.js';
 
 // Naikkan bila aturan berubah: email lama akan dibaca ulang pada pemindaian berikutnya.
-export const PARSER_VERSION = 1;
+export const PARSER_VERSION = 3;
 
 /* ---------- Nominal ---------- */
 const CURRENCY = { rp: 'IDR', 'rp.': 'IDR', idr: 'IDR', $: 'USD', us$: 'USD', usd: 'USD', '€': 'EUR', eur: 'EUR', '£': 'GBP', gbp: 'GBP', s$: 'SGD', sgd: 'SGD', rm: 'MYR', myr: 'MYR', a$: 'AUD', aud: 'AUD', '¥': 'JPY', jpy: 'JPY' };
@@ -163,8 +163,31 @@ function identify({ from, subject }) {
 
 /* ---------- Toko aplikasi ---------- */
 const ITEM_NOISE = /^(?:receipt|invoice|faktur|kuitansi|tanda terima|date|tanggal|order|pesanan|document|dokumen|apple services|app store|google play|item|price|harga|billed|ditagih|report a problem|laporkan|auto-renew|\W*$)|@/i;
+// Email konfirmasi Apple berupa pasangan label dan nilai, sebaris atau di baris berikutnya.
+const APP_LABEL = 'app|aplikasi|nama (?:app|aplikasi)';
+const PLAN_LABEL = 'subscription|langganan|nama langganan';
+const LABEL = new RegExp(String.raw`^(?:${APP_LABEL}|${PLAN_LABEL}|content provider|penyedia konten|offer|penawaran|(?:free )?trial|(?:masa )?percobaan(?: gratis)?|(?:date of purchase|purchase date|tanggal pembelian)|(?:renewal price|harga (?:pembaruan|perpanjangan))|(?:payment method|metode pembayaran))\s*(?::|$)`, 'i');
+const PRICE_NOTICE = /price (?:increase|change)|(?:kenaikan|perubahan) harga/i;
+// Nama paket yang tidak menjelaskan aplikasinya.
+const GENERIC = /^(?:\d+ ?[GT]B|individu(?:al)?|family|keluarga|student|pelajar|premium|pro|plus|basic|dasar|standard?|standar|(?:(?:monthly|annual|yearly|weekly) )?(?:subscription|plan|premium)|(?:langganan|paket|premium) (?:bulanan|tahunan|mingguan))$/i;
+
+function labelled(lines, label) {
+  const row = new RegExp(String.raw`^(?:${label})\s*(?::\s*(.*))?$`, 'i');
+  for (const [i, line] of lines.entries()) {
+    const m = line.match(row);
+    if (!m) continue;
+    const value = m[1] || lines[i + 1];
+    if (value && !LABEL.test(value)) return value;
+  }
+  return null;
+}
+const stripCycle = (s) => s.replace(/\s*\((?:monthly|annual|yearly|weekly|bulanan|tahunan|mingguan|1 (?:month|year|bulan|tahun))\)\s*/i, ' ').trim();
+const fullName = (app, plan) => (app && GENERIC.test(plan) && stripCycle(app) !== plan ? `${app}: ${plan}` : plan);
+
 function storeItems(lines, mail) {
   const items = [];
+  const app = labelled(lines, APP_LABEL);
+  const plan = labelled(lines, PLAN_LABEL) ?? app;
   let start = 0;
   lines.forEach((line, i) => {
     NEXT.lastIndex = 0;
@@ -172,8 +195,8 @@ function storeItems(lines, mail) {
     const nextDate = findDate(line, mail.date) ?? findDate(lines[i + 1] ?? '', mail.date);
     if (!nextDate || nextDate < mail.date) return;
     const block = lines.slice(Math.max(start, i - 6), i);
-    const titles = block.filter((l) => !ITEM_NOISE.test(l) && !NOT_TOTAL.test(l) && !/\btotal\b/i.test(l) && l.replace(MONEY, '').trim().length > 1 && !allDates(l, mail.date).length);
-    const title = titles.at(-1)?.replace(MONEY, '').trim();
+    const titles = block.filter((l) => !ITEM_NOISE.test(l) && !LABEL.test(l) && !NOT_TOTAL.test(l) && !/\btotal\b/i.test(l) && l.replace(MONEY, '').trim().length > 1 && !allDates(l, mail.date).length);
+    const title = plan ?? titles.at(-1)?.replace(MONEY, '').trim();
     const inBlock = block.filter((l) => !NOT_TOTAL.test(l) && !/\btotal\b/i.test(l)).flatMap(parseMoney).at(-1);
     let money = parseMoney(line)[0];
     let end = i;
@@ -186,7 +209,10 @@ function storeItems(lines, mail) {
     start = end + 1;
     if (!title || !money) return;
     const cycle = findCycle(title) ?? findCycle(block.join('\n')) ?? cycleFromDays(daysBetween(mail.date, nextDate));
-    const name = title.replace(/\s*\((?:monthly|annual|yearly|weekly|bulanan|tahunan|mingguan|1 (?:month|year|bulan|tahun))\)\s*/i, ' ').trim().slice(0, 80);
+    // Nama aplikasi harus tepat di atas nama paket; baris lain bisa berupa alamat penagihan.
+    const above = block[block.lastIndexOf(titles.at(-1)) - 1];
+    const owner = plan ? app : titles.includes(above) ? above.replace(MONEY, '').trim() : null;
+    const name = fullName(owner, stripCycle(title)).slice(0, 80);
     items.push({ name, amount: money.amount, currency: money.currency, cycle, nextDate });
   });
   return items;
@@ -207,7 +233,7 @@ export function parseEmail(mail) {
 
   if (onDomain(address, STORES)) {
     const store = onDomain(address, ['apple.com']) ? 'App Store' : 'Google Play';
-    const kind = CANCEL.test(subject) ? null : 'charge';
+    const kind = CANCEL.test(subject) || PRICE_NOTICE.test(subject) ? null : 'charge';
     return kind ? storeItems(lines, mail).map(({ name, ...item }) => ({
       ...base, ...item, kind, serviceKey: slug(name), serviceName: name, category: store, recurring: true, dateKind: 'renew',
     })) : [];

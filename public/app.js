@@ -19,27 +19,51 @@ async function request(method, path, body) {
   let res;
   try {
     res = await fetch(`/api/${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) });
-  } catch { throw new Error('Nota tidak berjalan. Jalankan "npm start" di terminal, lalu muat ulang halaman ini.'); }
+  } catch { throw new Error(['localhost', '127.0.0.1'].includes(location.hostname) ? 'Nota tidak berjalan. Jalankan "npm start" di terminal, lalu muat ulang halaman ini.' : 'Tidak bisa menghubungi server. Periksa koneksi internet, lalu muat ulang halaman ini.'); }
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error);
+  if (!res.ok) throw Object.assign(new Error(data.error), { auth: res.status === 401 && path !== 'auth/login' });
   return data;
 }
 function accept(next) {
   const changed = JSON.stringify(next) !== JSON.stringify(state);
   state = next;
+  $('#logout').hidden = !state.login;
   if (changed) render();
   clearTimeout(timer);
   if (state.accounts.some((a) => a.scan?.running)) timer = setTimeout(refresh, 1000);
 }
 async function refresh() {
-  try { accept(await request('GET', 'state')); } catch (e) { toast(e.message); }
+  try { accept(await request('GET', 'state')); } catch (e) { if (e.auth) showAuth(); else toast(e.message); }
+}
+/* ---------- Masuk ---------- */
+async function showAuth() {
+  clearTimeout(timer);
+  let setup = false;
+  try { setup = (await request('GET', 'auth')).setup; } catch (e) { toast(e.message); return; }
+  document.querySelector('.bar nav').hidden = true;
+  app.innerHTML = `<form class="auth" id="auth" style="max-width:360px;margin:12vh auto;display:grid;gap:14px">
+    <h1 style="font-size:1.4rem;margin:0">${setup ? 'Buat kata sandi Nota' : 'Masuk ke Nota'}</h1>
+    <p style="margin:0;opacity:.75">${setup ? 'Kata sandi ini melindungi akses ke email yang nanti Anda hubungkan. Minimal 8 karakter, dan simpan baik-baik.' : 'Masukkan kata sandi Anda.'}</p>
+    <input id="auth-pw" type="password" autocomplete="${setup ? 'new-password' : 'current-password'}" placeholder="Kata sandi" required minlength="${setup ? 8 : 1}">
+    <button class="main" type="submit">${setup ? 'Simpan dan masuk' : 'Masuk'}</button>
+    <p id="auth-err" style="margin:0;color:#c0392b" role="alert"></p></form>`;
+  $('#auth').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      await request('POST', setup ? 'auth/setup' : 'auth/login', { password: $('#auth-pw').value });
+      document.querySelector('.bar nav').hidden = false;
+      app.innerHTML = '<p class="loading">Memuat langganan…</p>';
+      state = { today: '', accounts: [], subscriptions: [] }; // paksa tampilan digambar ulang
+      refresh();
+    } catch (e) { $('#auth-err').textContent = e.message; }
+  });
 }
 async function act(method, path, body, message) {
   try {
     accept(await request(method, path, body));
     if (message) toast(message);
     return true;
-  } catch (e) { toast(e.message); return false; }
+  } catch (e) { if (e.auth) showAuth(); else toast(e.message); return false; }
 }
 let toastTimer;
 function toast(text) {
@@ -398,6 +422,7 @@ async function enterDemo() { demo = createDemo(); accept(await demo('GET', 'stat
 async function leaveDemo() { demo = null; await refresh(); }
 
 /* ---------- Interaksi ---------- */
+$('#logout').addEventListener('click', async () => { try { await request('POST', 'auth/logout', {}); } catch { /* sudah keluar */ } showAuth(); });
 $('#connect').onclick = openConnect;
 addEventListener('nota-tema', (e) => toast(e.detail));
 $('#add').onclick = () => openForm();

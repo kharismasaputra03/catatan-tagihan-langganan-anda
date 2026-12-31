@@ -9,13 +9,17 @@
   },
   "scripts": {
     "start": "node src/main.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build": "node cloudflare/build.js",
+    "deploy:mesin": "wrangler deploy -c cloudflare/wrangler.toml",
+    "deploy:web": "npm run build && wrangler pages deploy dist --project-name nota-langganan --branch main"
   },
   "dependencies": {
     "imapflow": "^2.15.1",
     "mailparser": "^3.15.7"
   },
   "devDependencies": {
-    "hoodiecrow-imap": "^3.3.1"
+    "hoodiecrow-imap": "^3.3.1",
+    "wrangler": "^4.177.0"
   }
 }

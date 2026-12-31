@@ -23,6 +23,15 @@ test('tanpa tanggal di email: dihitung dari pola dan berlabel perkiraan', () => 
   assert.deepEqual([s.cycle, s.nextDate, s.estimated], ['monthly', '2027-01-15', true]);
 });
 
+test('struk tanpa nama aplikasi disambungkan hanya bila riwayatnya cocok', () => {
+  const store = (serviceName, date, nextDate, amount = 10000) => ev({ serviceName, serviceKey: serviceName, category: 'App Store', date, nextDate, amount });
+  const bare = store('50 GB', '2026-12-05', '2027-01-04');
+  assert.deepEqual(build([store('Awanku: 50 GB', '2026-11-05', '2026-12-05'), bare]).map((s) => [s.name, s.history.length, s.nextDate]), [['Awanku: 50 GB', 2, '2027-01-04']]);
+  assert.equal(build([store('Awanku: 50 GB', '2026-11-05', '2026-12-05', 20000), bare]).length, 2);
+  // Dua aplikasi sama-sama cocok: jangan menebak.
+  assert.equal(build([store('A: 50 GB', '2026-11-05', '2026-12-05'), store('B: 50 GB', '2026-11-05', '2026-12-05'), bare]).length, 3);
+});
+
 test('satu tagihan tanpa siklus: tanggal tidak ditebak', () => {
   const [s] = build([ev({ date: '2026-12-03', cycle: null })]);
   assert.deepEqual([s.cycle, s.nextDate], [null, null]);

@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { SERVICES, PROCESSORS, STORES, findService, onDomain } from './catalog.js';
 
 const DAY = 86400000;
-const MAX_BYTES = 200_000;
-const DOMAIN = /^(?=.{4,100}$)[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+export const MAX_BYTES = 200_000;
+export const DOMAIN = /^(?=.{4,100}$)[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
 // Domain merek dari alamat pengirim: billing@mail.contoh.co.id -> contoh.co.id
 export function logoDomain({ sender, name }) {
@@ -17,7 +17,7 @@ export function logoDomain({ sender, name }) {
   return DOMAIN.test(domain) ? domain : null;
 }
 
-function imageType(b) {
+export function imageType(b) {
   const hex = b.subarray(0, 4).toString('hex');
   if (hex === '89504e47') return 'image/png';
   if (hex.startsWith('ffd8ff')) return 'image/jpeg';

@@ -115,3 +115,31 @@ test('tautan pembayaran yang tidak aman ditolak', async (t) => {
     assert.equal((await call('POST', 'subscriptions', { name: 'X', amount: 1, payUrl })).status, 400);
   }
 });
+
+test('pemindaian yang terputus: hasil per tahap tersimpan lalu dilanjutkan, tetapi tidak tanpa akhir', async (t) => {
+  const { createApi } = await import('../src/api.js');
+  const event = (n) => ({ messageId: `${n}`, kind: 'charge', date: '2026-12-03', serviceKey: `s${n}`, serviceName: `S${n}`, amount: 1000, currency: 'IDR', cycle: 'monthly', nextDate: '2027-01-03', recurring: true });
+  let disk = { accounts: [{ id: 'a', email: 'a@gmail.com', password: 'x', provider: 'gmail', seen: [], pending: 1 }], events: [], overrides: {}, manual: [], payments: [] };
+  const settle = () => new Promise((r) => { setTimeout(r, 20); });
+  const open = (scan) => {
+    const data = structuredClone(disk);
+    return createApi({ data, save: async () => { disk = structuredClone(data); }, mailbox: { scan }, today: () => '2026-12-22' });
+  };
+  // Mesin mati setelah tahap pertama.
+  await open(async (_, { onBatch }) => { await onBatch({ events: [event(1)], seen: new Set(['1']) }); return new Promise(() => {}); }).call('GET', 'state');
+  await settle();
+  assert.deepEqual([disk.events.length, disk.accounts[0].seen], [1, ['1']]);
+  // Mesin baru melanjutkan tanpa mengulang yang sudah dibaca.
+  let given;
+  await open(async (_, { seen }) => { given = [...seen]; return { events: [event(2)], seen: new Set([...seen, '2']), cursors: {}, truncated: false }; }).call('GET', 'state');
+  await settle();
+  assert.deepEqual([given, disk.events.length, disk.accounts[0].pending], [['1'], 2, undefined]);
+  // Terus mati tanpa kemajuan: berhenti mencoba dan memberi tahu.
+  disk.accounts[0].pending = 1;
+  let starts = 0;
+  const dead = async () => { starts++; return new Promise(() => {}); };
+  for (let i = 0; i < 5; i++) { await open(dead).call('GET', 'state'); await settle(); }
+  assert.equal(starts, 2);
+  const { accounts } = await open(dead).call('GET', 'state');
+  assert.match(accounts[0].scan.error, /terhenti/);
+});

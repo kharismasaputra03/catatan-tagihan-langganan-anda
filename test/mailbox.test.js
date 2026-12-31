@@ -40,4 +40,17 @@ test('memindai lewat protokol IMAP tanpa mengubah status email', async (t) => {
   assert.ok(server.getMailbox('INBOX').messages.every((m) => !m.flags.includes('\\Seen')));
   const second = await box.scan(account, { today: '2026-12-22', seen: first.seen });
   assert.equal(second.events.length, 0);
+
+  // Pindai ulang memakai penanda hanya melihat email baru, dan hasilnya datang bertahap.
+  const listed = [];
+  const again = (cursors) => box.scan(account, { today: '2026-12-22', seen: first.seen, cursors, onProgress: (p) => listed.push(p) });
+  assert.deepEqual((await again(first.cursors)).events, []);
+  server.appendMessage(server.getMailbox('INBOX'), [], '20-Dec-2026 05:00:00 +0000', Buffer.from(message(4, 'Canva <billing@canva.com>', 'Invoice Canva', 'text/plain', 'Total Rp 95.000\r\nPerpanjangan 20 Januari 2027').raw));
+  listed.length = 0;
+  const batches = [];
+  const third = await box.scan(account, { today: '2026-12-22', seen: first.seen, cursors: first.cursors, onProgress: (p) => listed.push(p), onBatch: (b) => { batches.push(...b.events); } });
+  assert.deepEqual([batches.map((e) => e.serviceName), third.events.length, listed.at(-1).total], [['Canva'], 0, 1]);
+  // Penanda dari kotak surat yang disusun ulang (UIDVALIDITY berbeda) tidak dipakai.
+  const stale = { INBOX: { uidValidity: 'lain', uid: 999 } };
+  assert.equal((await box.scan(account, { today: '2026-12-22', cursors: stale })).events.length, 3);
 });

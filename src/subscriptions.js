@@ -85,8 +85,25 @@ function applyOverride(sub, o, today) {
   return out;
 }
 
+const groupEvents = (events) => Map.groupBy(events, (e) => `${e.accountId}:${e.serviceKey}`);
+
+// Sebagian struk Apple hanya memuat nama paket ("30 GB") tanpa aplikasinya. Sambungkan ke
+// "Aplikasi: 30 GB" bila nominalnya sama dan tagihannya jatuh pada tanggal perpanjangan.
+function linkPlans(events) {
+  const groups = [...groupEvents(events).values()];
+  const near = (a, b) => Boolean(a && b) && Math.abs(daysBetween(a, b)) <= 5;
+  const follows = (a, b) => a.amount === b.amount && a.currency === b.currency && (near(a.nextDate, b.date) || near(b.nextDate, a.date));
+  return groups.flatMap((bare) => {
+    const owners = groups.filter((g) => g !== bare && g[0].accountId === bare[0].accountId && g[0].category === bare[0].category
+      && g[0].serviceName.endsWith(`: ${bare[0].serviceName}`) && bare.some((a) => g.some((b) => follows(a, b))));
+    if (owners.length !== 1) return bare;
+    const { serviceKey, serviceName } = owners[0][0];
+    return bare.map((e) => ({ ...e, serviceKey, serviceName }));
+  });
+}
+
 export function buildSubscriptions({ events, overrides = {}, manual = [], payments = [], today }) {
-  const groups = Map.groupBy(events, (e) => `${e.accountId}:${e.serviceKey}`);
+  const groups = groupEvents(linkPlans(events));
   const found = [...groups].map(([id, list]) => fromEvents(id, [...list], today)).filter(Boolean)
     .filter((s) => !overrides[s.id]?.hidden)
     .map((s) => applyOverride(s, overrides[s.id], today));

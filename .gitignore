@@ -1,4 +1,6 @@
 node_modules/
+dist/
+.wrangler/
 *.zip
 .env*
 # Data pribadi Nota, bila NOTA_DATA diarahkan ke sini

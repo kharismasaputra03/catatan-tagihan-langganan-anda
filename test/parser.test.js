@@ -67,6 +67,26 @@ test('satu kuitansi Apple dengan dua item menjadi dua langganan', () => {
   ]);
 });
 
+const apple = { name: 'Apple', address: 'no_reply@email.apple.com' };
+
+test('konfirmasi Apple memakai nama langganan, bukan baris label', () => {
+  const rows = [['Aplikasi', 'Catatku'], ['Langganan', 'Catatku Pro - Monthly'], ['Penyedia Konten', 'Contoh Labs'], ['Tanggal Pembelian', '5 Desember 2026'], ['Harga Pembaruan', 'Rp 75.000/bulan']];
+  for (const sep of [': ', '\n', ':\n']) {
+    const e = one({ from: apple, subject: 'Langganan Anda Telah Dikonfirmasi', text: `Konfirmasi Langganan\n${rows.map((r) => r.join(sep)).join('\n')}\nLangganan diperpanjang otomatis pada 5 Januari 2027` });
+    assert.deepEqual([e.serviceName, e.amount, e.nextDate], ['Catatku Pro - Monthly', 75000, '2027-01-05'], JSON.stringify(sep));
+  }
+});
+
+test('struk Apple dengan nama paket umum dilengkapi nama aplikasinya', () => {
+  const struk = (rows) => one({ from: apple, subject: 'Struk Anda dari Apple.', text: `DITAGIHKAN KE\nJl Contoh 1\nIDN\n${rows}\nPerpanjang: 5 Jan 2027\nRp 10.000` }).serviceName;
+  assert.equal(struk('App Store\nAwanku\n50 GB (Bulanan)'), 'Awanku: 50 GB');
+  assert.equal(struk('App Store\n50 GB (Bulanan)'), '50 GB');
+});
+
+test('pemberitahuan kenaikan harga Apple bukan tagihan', () => {
+  assert.deepEqual(parseEmail(mail({ from: apple, subject: 'Kenaikan Harga Langganan Anda', text: 'Awanku\nRp 99.000\nDiperpanjang 5 Januari 2027' })), []);
+});
+
 test('email palsu yang mengaku layanan terkenal diabaikan', () => {
   assert.deepEqual(parseEmail(mail({
     from: { name: 'Netflix Billing', address: 'billing@netflix-id-update.xyz' }, subject: 'Invoice: your subscription payment',

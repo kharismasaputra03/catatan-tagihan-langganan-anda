@@ -50,6 +50,22 @@ Untuk tagihan bayar sendiri ada tombol **Bayar tagihan**: salin nominal dan nomo
 
 Logo bawaan berasal dari Simple Icons (CC0) di `public/logos.js`. Logo lain diambil otomatis lalu disimpan 30 hari di `.nota/logo`. Bila tidak ditemukan, yang tampil huruf awalnya.
 
+## Versi online (Cloudflare)
+
+`cloudflare/` berisi versi online yang memakai inti yang sama (`src/api.js`):
+
+- `pages.js`: pintu depan di Cloudflare Pages (`nota-langganan`), menyajikan tampilan dan meneruskan `/api`.
+- `worker.js` dan `app.js`: mesin `nota-mesin`, sebuah Durable Object yang menyimpan data terenkripsi dan membaca email. Pemindaian tidak dijalankan di Pages, karena paket gratis hanya memberinya 10 ms prosesor per permintaan.
+
+Memasang pembaruan (perlu `npm ci` dan `npx wrangler login` sekali):
+
+    npm run deploy:mesin
+    npm run deploy:web
+
+Proyek Pages membutuhkan rahasia `NOTA_KEY` dan binding Durable Object `MESIN` ke `NotaMesin` di `nota-mesin`. Jangan mengganti `NOTA_KEY`: data lama tidak akan bisa dibuka.
+
+Hasil pindaian disimpan tiap 50 email. Bila terputus, pindaian dilanjutkan saat halaman dibuka lagi. Pindai ulang hanya melihat email baru.
+
 ## Pengembangan
 
 `npm install`, lalu `npm test`. Rancangan ada di `docs/superpowers/specs`.

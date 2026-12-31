@@ -1,0 +1,22 @@
+name = "nota-mesin"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = true
+
+[[durable_objects.bindings]]
+name = "MESIN"
+class_name = "NotaMesin"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NotaMesin"]
+
+# Penyimpanan versi lama; hanya dibaca sekali untuk memindahkan data.
+[[kv_namespaces]]
+binding = "NOTA"
+id = "6437d9ec9e0645adb27f673e823c4a00"

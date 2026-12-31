@@ -197,3 +197,4 @@ dialog::backdrop { background: rgb(22 27 46 / .28); backdrop-filter: blur(3px); 
   .sheet { padding-top: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media (max-width: 480px) { .bar nav { gap: 6px; } .bar nav .quiet, .bar nav .main { padding-inline: 12px; } }
