@@ -136,8 +136,10 @@ export function createApi({ data, save, mailbox, logos, today = localToday }) {
       try { await mailbox.verify({ email, password, provider: body.provider }); } catch (e) { throw new Bad(e.message); }
       const id = createHash('sha256').update(email).digest('hex').slice(0, 12);
       let account = data.accounts.find((a) => a.id === id);
-      if (account) Object.assign(account, { password, provider: body.provider });
-      else data.accounts.push(account = { id, email, password, provider: body.provider, seen: [] });
+      // Versi umum mengunci app password dengan kunci milik pengguna sebelum disimpan.
+      const kept = mailbox.protect ? await mailbox.protect(password) : password;
+      if (account) Object.assign(account, { password: kept, provider: body.provider });
+      else data.accounts.push(account = { id, email, password: kept, provider: body.provider, seen: [] });
       await save();
       scan(account);
       return state();

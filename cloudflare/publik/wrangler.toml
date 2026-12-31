@@ -7,6 +7,9 @@ preview_urls = false
 
 [observability]
 enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = false # alamat dan header permintaan pengguna tidak dicatat
 
 [[durable_objects.bindings]]
 name = "DIREKTORI"

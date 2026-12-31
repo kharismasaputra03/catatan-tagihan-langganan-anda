@@ -70,7 +70,8 @@ Hasil pindaian disimpan tiap 50 email. Bila terputus, pindaian dilanjutkan saat 
 Terpisah dari versi pribadi: alamat, mesin, dan kuncinya sendiri. Ada di `cloudflare/publik`.
 
 - Pengguna mendaftar dengan nama pengguna dan kata sandi, tanpa email. Lupa sandi memakai kode pemulihan.
-- Email tidak dihubungkan. Pengguna menempel pesan tagihan atau mengisi sendiri.
+- Pengguna bisa menghubungkan Gmail/iCloud, menempel pesan tagihan, atau mengisi sendiri.
+- App password dikunci dengan kunci per pengguna (`brankas.js`) yang hanya terbuka oleh kata sandi, kode pemulihan, atau token sesi. Karena itu email dibaca hanya saat pemiliknya membuka aplikasi.
 - Data tiap orang disimpan di ruang terpisah dan dienkripsi dengan kunci berbeda.
 - Halaman master menampilkan jumlah pengguna dan keaktifan, bukan isi tagihan.
 - Pendaftaran tertutup otomatis begitu master aktif, sampai dibuka dari halaman master.

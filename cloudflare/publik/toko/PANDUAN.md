@@ -33,6 +33,8 @@ Status: bahan di folder ini siap dipakai. Persetujuan diputuskan peninjau Google
 | Dienkripsi saat dikirim? | Ya |
 | Pengguna bisa minta dihapus? | Ya, di aplikasi dan lewat `/hapus-akun` |
 | Info pribadi | ID pengguna (wajib); nomor telepon (opsional). Fungsi aplikasi dan pengelolaan akun |
+| Pesan | Email: opsional, hanya bila pengguna menghubungkan Gmail atau iCloud. Fungsi aplikasi |
+| Info pribadi: alamat email | Opsional, sama seperti di atas |
 | Info keuangan | Info keuangan lain: nominal dan jadwal tagihan yang diketik pengguna. Fungsi aplikasi |
 | ID perangkat | Alamat notifikasi, hanya bila pengingat dinyalakan. Fungsi aplikasi |
 | Aktivitas aplikasi | Interaksi aplikasi: tanggal aktif. Analisis |
@@ -62,7 +64,7 @@ Pengingat lewat notifikasi sudah ada di versi web. Perlu akun Apple Developer da
 > - Sembunyikan nominal saat membuka di tempat umum
 > - Mode terang dan gelap
 >
-> Daftar tanpa email dan tanpa nomor HP. Tidak ada iklan. Data Anda bisa diunduh atau dihapus kapan saja.
+> Daftar tanpa email dan tanpa nomor HP. Menghubungkan Gmail atau iCloud adalah pilihan. Tidak ada iklan. Data Anda bisa diunduh atau dihapus kapan saja.
 >
 > Cek Tagihanmu adalah buku catatan. Cek Tagihanmu tidak memberi pinjaman, tidak memindahkan uang, dan tidak terhubung ke akun bank, dompet digital, atau paylater Anda. Nama dan logo layanan adalah milik pemiliknya masing-masing.
 

@@ -23,9 +23,13 @@ async function world() {
     sql: (q, ...v) => { const s = db.prepare(q); return /^\s*SELECT/i.test(q) ? s.all(...v) : (s.run(...v), []); },
     key: 'kunci', masterCode: MASTER, now, mute: async (uid) => (await rooms.get(uid))?.mute(), erase: async (uid) => { stores.delete(uid); rooms.delete(uid); },
   }));
-  const pushed = [];
+  const pushed = [], mail = { verify: [], scan: [] };
+  const remote = {
+    verify: async (a) => { mail.verify.push(a); if (a.password !== 'abcdabcdabcdabcd') throw new Error('Email atau app password ditolak.'); },
+    scan: async (a) => { mail.scan.push(a); return { events: [], seen: new Set(), cursors: {}, truncated: false }; },
+  };
   const push = { status: 201 };
-  const user = (uid) => ({ fetch: async (r) => { if (!rooms.has(uid)) rooms.set(uid, userHandler({ storage: store(uid), key: 'kunci', uid, now, today: () => new Date(clock + 7 * 3600e3).toISOString().slice(0, 10), fetch: async (url, o) => { pushed.push({ url, ...o }); return new Response(null, { status: push.status }); } })); return (await rooms.get(uid))(r); } });
+  const user = (uid) => ({ fetch: async (r, vault) => { if (!rooms.has(uid)) rooms.set(uid, userHandler({ storage: store(uid), key: 'kunci', uid, mailbox: remote, now, today: () => new Date(clock + 7 * 3600e3).toISOString().slice(0, 10), fetch: async (url, o) => { pushed.push({ url, ...o }); return new Response(null, { status: push.status }); } })); return (await rooms.get(uid))(r, vault); } });
   function browser(ip = '1.1.1.1') {
     let cookie = '';
     const call = async (method, path, body, headers = {}) => {
@@ -43,7 +47,7 @@ async function world() {
     assert.equal(r.status, 200, JSON.stringify(r.body));
     return Object.assign(call, { code: r.body.code });
   };
-  return { pushed, push, wake: async (uid) => (await rooms.get(uid)).alarm(), db, stores, browser, join, forward: (ms) => { clock += ms; } };
+  return { mail, restart: () => rooms.clear(), pushed, push, wake: async (uid) => (await rooms.get(uid)).alarm(), db, stores, browser, join, forward: (ms) => { clock += ms; } };
 }
 const bill = { name: 'Rahasia Ani', amount: 100000, nextDate: '2027-01-05', cycle: 'monthly' };
 
@@ -213,4 +217,74 @@ test('pengingat: terkirim tepat hari, tanpa isi tagihan, hanya ke layanan push r
   push.status = 201; await on(endpoint);
   assert.equal((await ani('POST', 'pengingat/mati', { endpoint })).body.devices, 0);
   assert.equal(stores.get(uid).map.alarm, null);
+});
+
+const box = { email: 'ani@contoh.id', password: 'abcd abcd abcd abcd', provider: 'gmail', setuju: true };
+const settle = () => new Promise((r) => setTimeout(r, 20));
+test('email: app password tidak bisa dibuka dari isi penyimpanan, bahkan dengan kunci server', async () => {
+  const { db, stores, mail, restart, join, browser, forward } = await world();
+  const ani = await join('ani'), budi = await join('budi');
+  assert.equal((await ani('POST', 'accounts', { ...box, setuju: false })).status, 400);
+  assert.equal((await ani('POST', 'accounts', { ...box, password: 'salah' })).status, 400);
+  const linked = await ani('POST', 'accounts', box);
+  assert.equal(linked.status, 200, JSON.stringify(linked.body));
+  await settle();
+  assert.equal(mail.scan[0].password, 'abcdabcdabcdabcd');
+  // Penyerang memegang semua tabel DAN kunci server: isi ruang pengguna terbaca, app password tetap terkunci.
+  const uid = db.prepare("SELECT id FROM users WHERE name = 'ani'").get().id;
+  const { openData } = await import('../cloudflare/app.js');
+  const { data } = await openData({ storage: stores.get(uid), kv: { get: async () => null }, key: `kunci:${uid}` });
+  assert.equal(data.accounts[0].email, 'ani@contoh.id');
+  const dump = JSON.stringify([data, ...['users', 'sessions'].map((t) => db.prepare(`SELECT * FROM ${t}`).all())]);
+  assert.ok(!dump.includes('abcdabcd') && !dump.includes('kopi susu'));
+  // Tidak pernah dikirim balik ke browser, juga lewat ekspor.
+  const out = JSON.stringify([linked.body, (await ani('GET', 'state')).body, (await ani('GET', 'ekspor')).body]);
+  assert.ok(!out.includes('abcdabcd') && !out.includes(data.accounts[0].password) && !out.includes('vault'));
+  const id = data.accounts[0].id;
+  for (const [m, p] of [['POST', `scan/${id}`], ['DELETE', `accounts/${id}`]]) assert.equal((await budi(m, p)).status, 404);
+
+  // Tetap terbuka setelah mesin dinyalakan ulang, masuk lagi, ganti sandi, dan pemulihan.
+  const works = async (who, label) => { const n = mail.scan.length; restart(); await who('POST', `scan/${id}`); await settle(); assert.equal(mail.scan.length, n + 1, label); assert.equal(mail.scan.at(-1).password, 'abcdabcdabcdabcd', label); };
+  await works(ani, 'mesin baru');
+  await ani('POST', 'akun/sandi', { old: 'kopi susu pagi', password: 'teh manis sore' });
+  await works(ani, 'ganti sandi');
+  await ani('POST', 'akun/keluar-semua');
+  await works(ani, 'keluar semua');
+  const { code } = (await ani('POST', 'akun/kode', { password: 'teh manis sore' })).body;
+  const baru = browser('5.5.5.5');
+  assert.equal((await baru('POST', 'auth/pulihkan', { name: 'ani', code, password: 'air putih malam' })).status, 200);
+  await works(baru, 'pemulihan');
+  // Membuka aplikasi keesokan harinya memindai sendiri, sekali saja.
+  forward(25 * 3600e3);
+  const n = mail.scan.length;
+  await baru('GET', 'state'); await settle(); await baru('GET', 'state'); await settle();
+  assert.ok(mail.scan.length <= n + 1);
+});
+
+test('email: percobaan dan jumlahnya dibatasi, dan akun lama diminta masuk ulang', async () => {
+  const { db, join } = await world();
+  const ani = await join('ani');
+  db.exec('UPDATE users SET vault = NULL, vault_code = NULL; UPDATE sessions SET vault = NULL;'); // seperti akun sebelum ada brankas
+  assert.equal((await ani('POST', 'accounts', box)).status, 409);
+  await ani('POST', 'auth/masuk', { name: 'ani', password: 'kopi susu pagi' });
+  assert.equal((await ani('POST', 'accounts', box)).status, 200);
+  for (let i = 0; i < 4; i++) assert.equal((await ani('POST', 'accounts', { ...box, email: `a${i}@contoh.id` })).status, 200);
+  assert.equal((await ani('POST', 'accounts', { ...box, email: 'lebih@contoh.id' })).status, 400);
+  const codes = [];
+  for (let i = 0; i < 7; i++) codes.push((await ani('POST', 'accounts', { ...box, password: 'tebak' })).status);
+  assert.ok(codes.includes(429));
+  const bos = await join('bos.nota', 'kopi susu pagi', '8.8.8.8');
+  await bos('POST', 'akun/master', { code: MASTER });
+  const d = (await bos('GET', 'master')).body;
+  assert.deepEqual([d.loginToday, d.failedToday, d.online], [1, 0, 2]);
+  assert.ok(!/vault|contoh\.id/.test(JSON.stringify(d)));
+});
+
+test('tabel lama ditambah kolom baru tanpa kehilangan pengguna', async () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(SCHEMA);
+  db.exec("INSERT INTO users (id, name, salt, hash, recovery, created, consent) VALUES ('1', 'lama', 's', 'h', 'r', '2026-12-31', 'x')");
+  const sql = (q, ...v) => { const s = db.prepare(q); return /^\s*SELECT/i.test(q) ? s.all(...v) : (s.run(...v), []); };
+  for (let i = 0; i < 2; i++) await openDirectory({ sql, key: 'kunci', masterCode: MASTER, erase: async () => {} });
+  assert.deepEqual({ ...db.prepare('SELECT name, vault FROM users').get() }, { name: 'lama', vault: null });
 });

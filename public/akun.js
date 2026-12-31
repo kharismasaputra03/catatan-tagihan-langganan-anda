@@ -7,7 +7,7 @@ let installer = null;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* tetap jalan tanpa mode luring */ });
 
-export function createPublik({ $, app, esc, request, toast, act, openSheet, sheetTop, dateText, sheet, logo, money, reset, home, demo, paste }) {
+export function createPublik({ $, app, esc, request, toast, act, openSheet, sheetTop, dateText, sheet, logo, money, reset, home, demo, paste, form, connect }) {
   const nav = $('.bar nav');
   const muka = createMuka({ logo, money });
   const pengingat = createPengingat({ $, request, toast, openSheet, sheetTop, sheet, home });
@@ -71,9 +71,9 @@ export function createPublik({ $, app, esc, request, toast, act, openSheet, shee
     const end = (label) => `<p class="problem" role="alert" hidden></p><button class="main">${label}</button>`;
     if (mode === 'daftar' && !auth.open) { form.innerHTML = '<p>Pendaftaran sedang ditutup. Coba lagi lain waktu.</p>'; return; }
     form.innerHTML = {
-      daftar: `${name}${secret('a-pass', 'new-password', 'Kata sandi, minimal 8 karakter', 8)}<label class="check"><input type="checkbox" id="a-ok"><span>Saya setuju dengan <a href="/syarat" target="_blank">syarat penggunaan</a> dan <a href="/privasi" target="_blank">kebijakan privasi</a></span></label>${end('Buat akun gratis')}<p class="help">Tidak perlu email atau nomor HP.</p>`,
+      daftar: `${name}${secret('a-pass', 'new-password', 'Kata sandi, minimal 10 karakter', 10)}<label class="check"><input type="checkbox" id="a-ok"><span>Saya setuju dengan <a href="/syarat" target="_blank">syarat penggunaan</a> dan <a href="/privasi" target="_blank">kebijakan privasi</a></span></label>${end('Buat akun gratis')}<p class="help">Tidak perlu email atau nomor HP.</p>`,
       masuk: `${name}${secret('a-pass', 'current-password', 'Kata sandi')}${end('Masuk')}<button class="link" type="button" id="lupa">Lupa kata sandi</button>`,
-      pulihkan: `${name}<label>Kode pemulihan<input id="a-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" maxlength="40"></label>${secret('a-pass', 'new-password', 'Kata sandi baru, minimal 8 karakter', 8)}${end('Ganti kata sandi')}`,
+      pulihkan: `${name}<label>Kode pemulihan<input id="a-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" maxlength="40"></label>${secret('a-pass', 'new-password', 'Kata sandi baru, minimal 10 karakter', 10)}${end('Ganti kata sandi')}`,
     }[mode];
     reveal(form);
     if ($('#lupa')) $('#lupa').onclick = () => showAuth(auth, 'pulihkan');
@@ -95,7 +95,7 @@ export function createPublik({ $, app, esc, request, toast, act, openSheet, shee
       ${installed ? '' : installer ? '<button class="quiet" type="button" id="install">Pasang di perangkat ini</button>' : `<p class="help">${ios ? 'Pasang di iPhone: ketuk tombol Bagikan di Safari, lalu Tambah ke Layar Utama.' : 'Pasang sebagai aplikasi: buka menu browser, lalu pilih Instal aplikasi atau Tambahkan ke layar utama.'}</p>`}
       <button class="quiet" type="button" id="remind">Pengingat jatuh tempo</button>
       <button class="quiet" type="button" id="export">Unduh data saya</button><button class="quiet" type="button" id="out">Keluar</button>
-      <details><summary>Ganti kata sandi</summary><form id="s-pass" class="slab" novalidate>${secret('s-old', 'current-password', 'Kata sandi sekarang')}${secret('s-new', 'new-password', 'Kata sandi baru', 8)}<p class="problem" role="alert" hidden></p><button class="main">Ganti kata sandi</button></form></details>
+      <details><summary>Ganti kata sandi</summary><form id="s-pass" class="slab" novalidate>${secret('s-old', 'current-password', 'Kata sandi sekarang')}${secret('s-new', 'new-password', 'Kata sandi baru, minimal 10 karakter', 10)}<p class="problem" role="alert" hidden></p><button class="main">Ganti kata sandi</button></form></details>
       <details><summary>Buat kode pemulihan baru</summary><form id="s-code" class="slab" novalidate>${secret('s-cpass', 'current-password', 'Kata sandi')}<p class="problem" role="alert" hidden></p><button class="main">Buat kode baru</button></form></details>
       <details><summary>Keluar dari semua perangkat lain</summary><p style="margin-top:12px"><button class="quiet" type="button" id="all-out">Keluarkan perangkat lain</button></p></details>
       ${user.master ? '' : '<details><summary>Masukkan kode master</summary><form id="s-master" class="slab" novalidate><label>Kode master<input id="s-mcode" autocomplete="off" spellcheck="false" maxlength="40"></label><p class="problem" role="alert" hidden></p><button class="main">Aktifkan</button></form></details>'}
@@ -138,14 +138,14 @@ export function createPublik({ $, app, esc, request, toast, act, openSheet, shee
     };
     const caret = document.activeElement?.id === 'm-q' ? document.activeElement.selectionStart : null;
     app.innerHTML = `<section class="board"><div class="head"><h1>Halaman master</h1><button class="quiet" type="button" id="m-back">Ke catatan saya</button></div>
-      <div class="tiles">${[['Total pengguna', d.total], ['Aktif hari ini', d.activeToday], ['Aktif 7 hari', d.active7], ['Aktif 30 hari', d.active30], ['Pendaftar 7 hari', d.new7], ['Diblokir', d.blocked]].map(([l, v]) => `<div class="tile"><b>${n(v)}</b><span>${l}</span></div>`).join('')}</div>
-      <div class="plots">${plot('Pengguna aktif per hari', 'active')}${plot('Pendaftar per hari', 'joined')}</div>
+      <div class="tiles">${[['Sedang online', d.online], ['Total pengguna', d.total], ['Aktif hari ini', d.activeToday], ['Aktif 7 hari', d.active7], ['Aktif 30 hari', d.active30], ['Pendaftar 7 hari', d.new7], ['Login hari ini', d.loginToday], ['Login gagal hari ini', d.failedToday], ['Pengunjung hari ini', d.visitorsToday], ['Diblokir', d.blocked]].map(([l, v]) => `<div class="tile"><b>${n(v)}</b><span>${l}</span></div>`).join('')}</div>
+      <div class="plots">${plot('Pengguna aktif per hari', 'active')}${plot('Pendaftar per hari', 'joined')}${plot('Login per hari', 'login')}${plot('Pengunjung per hari', 'visitors')}</div>
       <div class="head"><div><h2>Pendaftaran ${d.open ? 'dibuka' : 'ditutup'}</h2><p class="help">${d.open ? 'Siapa pun bisa membuat akun.' : 'Hanya pengguna lama yang bisa masuk.'}</p></div><button class="quiet" type="button" id="m-open">${d.open ? 'Tutup pendaftaran' : 'Buka pendaftaran'}</button></div>
       <div><div class="head"><h2>Pengguna</h2><input id="m-q" type="search" placeholder="Cari nama pengguna" aria-label="Cari nama pengguna" value="${esc(find.q)}" style="max-width:280px"></div>
         <table class="people"><thead><tr><th>Nama</th><th class="late-col">Terdaftar</th><th>Terakhir aktif</th><th></th></tr></thead><tbody>${d.users.map((u) => `<tr><td>${esc(u.name)} ${u.role === 'master' ? '<span class="tag">Master</span>' : u.status === 'blocked' ? '<span class="tag late">Diblokir</span>' : ''}</td><td class="late-col">${dateText(u.created, { day: 'numeric', month: 'short', year: 'numeric' })}</td><td>${ago(u.seen)}</td><td>${u.role === 'master' ? '' : `<button class="link" type="button" data-block="${esc(u.id)}" data-now="${u.status}">${u.status === 'blocked' ? 'Buka blokir' : 'Blokir'}</button>${u.status === 'blocked' ? ` <button class="link" type="button" data-erase="${esc(u.id)}">Hapus</button>` : ''}`}</td></tr>`).join('') || '<tr><td colspan="4">Tidak ada yang cocok.</td></tr>'}</tbody></table>
         ${d.found > d.size ? `<div class="head" style="margin-top:12px"><button class="quiet" type="button" id="m-prev" ${d.page ? '' : 'disabled'}>Sebelumnya</button><span class="help">Halaman ${d.page + 1} dari ${Math.ceil(d.found / d.size)}</span><button class="quiet" type="button" id="m-next" ${(d.page + 1) * d.size < d.found ? '' : 'disabled'}>Berikutnya</button></div>` : ''}</div>
       <div><h2>Catatan tindakan</h2><ul class="trail">${d.log.map((l) => `<li>${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(l.at))}: ${esc(l.who)} ${esc(l.what)}${l.target ? ` ${esc(l.target)}` : ''}</li>`).join('') || '<li>Belum ada.</li>'}</ul></div>
-      <p class="help">Master tidak bisa melihat tagihan, nominal, atau pesan pengguna.</p></section>`;
+      <p class="help">Sedang online berarti aktif dalam 5 menit terakhir. Pengunjung adalah orang yang membuka halaman depan tanpa masuk. Master tidak bisa melihat tagihan, nominal, atau pesan pengguna.</p></section>`;
     const again = (s) => showMaster(s).catch((e) => toast(e.message));
     $('#m-back').onclick = () => { onMaster = false; nav.hidden = false; home(); };
     $('#m-open').onclick = () => again(['pendaftaran', { open: !d.open }]);
@@ -172,9 +172,16 @@ export function createPublik({ $, app, esc, request, toast, act, openSheet, shee
     await cache.delete('/titipan');
     if (text) paste(text);
   }
+  const emailConsent = `<div class="risiko"><p><b>Sebelum menghubungkan</b></p><ul><li>App password memberi akses ke seluruh isi email Anda, bukan hanya tagihan.</li><li>Kami hanya membuka email tagihan, dan menyimpan nama layanan, nominal, tanggal, pengirim, dan judulnya.</li><li>Tidak ada sistem yang sepenuhnya bebas dari kebocoran. Bila curiga, cabut app password di akun Google atau Apple; aksesnya langsung mati.</li></ul><label class="check"><input type="checkbox" id="c-ok"><span>Saya paham risikonya dan memilih menghubungkan email saya sendiri, sesuai <a href="/syarat" target="_blank">syarat penggunaan</a></span></label></div>`;
+  function openAdd() {
+    openSheet(`${sheetTop('Tambah tagihan')}<div class="cara"><button type="button" id="by-mail"><b>Hubungkan Gmail atau iCloud</b><span>Tagihan setahun terakhir terbaca sendiri</span></button><button type="button" id="by-text"><b>Tempel pesan tagihan</b><span>Dari SMS, WhatsApp, atau notifikasi</span></button><button type="button" id="by-hand"><b>Isi sendiri</b><span>Langganan, paylater, atau cicilan</span></button></div>`);
+    $('#by-mail').onclick = connect;
+    $('#by-text').onclick = () => paste();
+    $('#by-hand').onclick = form;
+  }
   function emptyHome() {
-    app.innerHTML = `<section class="muka kosong"><div class="intro"><h1>Mulai dari satu tagihan</h1><p>Salin SMS, WhatsApp, atau email tagihan, lalu tempel di sini. Nama, nominal, dan jatuh temponya terisi sendiri.</p>
-      <div class="actions"><button class="main" type="button" data-do="connect">Tempel pesan tagihan</button><button class="quiet" type="button" data-do="add">Isi sendiri</button><button class="quiet" type="button" data-do="demo">Lihat contoh</button></div></div>${muka.art()}</section>`;
+    app.innerHTML = `<section class="muka kosong"><div class="intro"><h1>Mulai dari satu tagihan</h1><p>Hubungkan Gmail atau iCloud supaya tagihannya terbaca sendiri, atau tempel satu pesan tagihan dari SMS dan WhatsApp.</p>
+      <div class="actions"><button class="main" type="button" data-do="email">Hubungkan email</button><button class="quiet" type="button" data-do="paste">Tempel pesan</button><button class="quiet" type="button" data-do="add">Isi sendiri</button><button class="quiet" type="button" data-do="demo">Lihat contoh</button></div></div>${muka.art()}</section>`;
     muka.wire(app);
   }
   // Ditawarkan setelah ada tagihan, saat gunanya sudah jelas.
@@ -184,5 +191,5 @@ export function createPublik({ $, app, esc, request, toast, act, openSheet, shee
     $('#remind-on').onclick = () => pengingat.open().catch((e) => toast(e.message));
     $('#remind-later').onclick = () => { pengingat.dismiss(); $('.ajakan').remove(); };
   }
-  return { showAuth, openAccount, ready, emptyHome, reminderCard, wireHome };
+  return { showAuth, openAccount, ready, emptyHome, openAdd, emailConsent, reminderCard, wireHome };
 }

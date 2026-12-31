@@ -1,3 +1,5 @@
+import { createMailbox } from '../../src/mailbox.js';
+import { wib } from '../app.js';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 import { openDirectory, SCHEMA } from './direktori.js';
 import { directoryHandler, gateway, userHandler } from './layanan.js';
@@ -20,11 +22,12 @@ export class NotaDirektori extends DurableObject {
 // Satu objek per orang: penyimpanan dan kunci enkripsinya sendiri.
 export class NotaPengguna extends DurableObject {
   open(uid) {
-    this.app ??= userHandler({ storage: this.ctx.storage, key: this.env.NOTA_KEY, uid }).catch((error) => { this.app = null; throw error; });
+    this.app ??= userHandler({ storage: this.ctx.storage, key: this.env.NOTA_KEY, uid, mailbox: createMailbox(this.env.IMAP_TEST ? JSON.parse(this.env.IMAP_TEST) : undefined, { toDate: wib }) }).catch((error) => { this.app = null; throw error; });
     return this.app;
   }
-  async fetch(request) {
-    return (await this.open(request.headers.get('x-nota-uid')))(request);
+  // Lewat RPC, bukan header, supaya kunci brankas tidak pernah masuk catatan permintaan.
+  async serve(request, vault) {
+    return (await this.open(request.headers.get('x-nota-uid')))(request, vault);
   }
   // Dibangunkan Cloudflare sekali sehari, hanya bila pengingatnya menyala.
   async alarm() {
@@ -45,6 +48,6 @@ export class NotaPengguna extends DurableObject {
 export default class extends WorkerEntrypoint {
   fetch(request) {
     const { DIREKTORI, PENGGUNA } = this.env;
-    return gateway(request, { directory: DIREKTORI.get(DIREKTORI.idFromName('utama')), user: (uid) => PENGGUNA.get(PENGGUNA.idFromName(uid)) });
+    return gateway(request, { directory: DIREKTORI.get(DIREKTORI.idFromName('utama')), user: (uid) => ({ fetch: (r, vault) => PENGGUNA.get(PENGGUNA.idFromName(uid)).serve(r, vault) }) });
   }
 }

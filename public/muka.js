@@ -14,7 +14,7 @@ export function createMuka({ logo, money }) {
       <div class="celah"><div class="struk"><p class="judul">Tagihan Januari</p>
       ${BILLS.map(([n, a, d], i) => `<button type="button" role="checkbox" aria-checked="false" data-bill="${i}"><span class="kotak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 5 5L20 6"/></svg></span><span class="apa"><b>${n}</b><small>${d}</small></span><span class="harga">${rp(a)}</span></button>`).join('')}
       <p class="ajak">Coba centang satu tagihan</p><span class="stempel" aria-hidden="true">LUNAS</span></div></div></div>`;
-  const features = () => `<section class="coba"><div class="babak"><div><h2>Tempel pesannya, tagihannya langsung tercatat</h2><p>Dari SMS, WhatsApp, atau email. Pilih contoh pesan untuk melihat hasilnya.</p></div>
+  const features = () => `<section class="coba"><div class="babak"><div><h2>Tempel pesannya, tagihannya langsung tercatat</h2><p>Dari SMS atau WhatsApp. Bisa juga menghubungkan Gmail dan iCloud supaya terbaca sendiri. Pilih contoh pesan untuk melihat hasilnya.</p></div>
       <div class="tempel"><div class="seg" role="group" aria-label="Contoh pesan">${MESSAGES.map(([n], i) => `<button type="button" data-msg="${i}" aria-pressed="${!i}">${n}</button>`).join('')}</div><p class="gelembung"></p><dl aria-live="polite"></dl></div></div>
     <div class="babak balik"><div><h2>Sisa cicilan selalu ketahuan</h2><p>Geser untuk melihat sisanya tiap kali Anda membayar.</p></div>
       <div class="cicil"><p><b class="sisa-c"></b><span class="ket-c"></span></p><input type="range" min="0" max="6" value="2" aria-label="Cicilan yang sudah dibayar"><div class="lembar" aria-hidden="true">${'<i></i>'.repeat(6)}</div></div></div>

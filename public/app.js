@@ -46,11 +46,12 @@ async function refresh() {
 async function openPublik() {
   if (publik) return publik;
   const { createPublik } = await import('./akun.js');
-  $('#connect').textContent = 'Tempel pesan';
+  $('#connect').textContent = 'Tambah tagihan';
+  $('#add').hidden = true;
   publik = createPublik({ $, app, esc, request, toast, act, openSheet, sheetTop, dateText, sheet, logo, money,
     reset() { state = { today: '', accounts: [], subscriptions: [] }; Object.assign(view, { status: 'active', query: '', account: '', method: '' }); },
     home() { state = { ...state, today: '' }; return refresh(); },
-    demo: enterDemo, paste: openPaste });
+    demo: enterDemo, paste: openPaste, form: () => openForm(), connect: openConnect });
   return publik;
 }
 
@@ -479,8 +480,7 @@ const GUIDE = {
 const guess = (email) => (/@(icloud|me|mac)\.com$/i.test(email) ? 'icloud' : /@(gmail|googlemail)\.com$/i.test(email) ? 'gmail' : null);
 
 function openConnect() {
-  if (publik && !demo) return openPaste();
-  if (demo && publik) { leaveDemo(); return; }
+  if (demo && publik) { sheet.close(); leaveDemo(); return; }
   if (demo) {
     openSheet(`${sheetTop('Hubungkan email')}<p style="margin:16px 0 22px">${hosted
       ? 'Halaman contoh ini tidak bisa membaca email. Untuk menghubungkan Gmail atau iCloud, jalankan Cek Tagihanmu di komputer Anda dan ikuti petunjuk di README.'
@@ -494,8 +494,8 @@ function openConnect() {
     <label>Layanan email<select id="c-provider"><option value="gmail">Gmail</option><option value="icloud">iCloud</option></select></label>
     <ol class="steps"></ol>
     <label>App password<input id="c-pass" type="password" autocomplete="off"></label>
-    <p class="help">Cek Tagihanmu hanya membaca email. App password disimpan terenkripsi dan bisa Anda cabut kapan saja dari akun Google atau Apple.</p>
-    <p class="problem" role="alert" hidden></p>
+    <p class="help">Cek Tagihanmu hanya membaca email. ${publik ? 'App password dikunci dengan kata sandi akun Anda' : 'App password disimpan terenkripsi'} dan bisa Anda cabut kapan saja dari akun Google atau Apple.</p>
+    ${publik ? publik.emailConsent : ''}<p class="problem" role="alert" hidden></p>
     <button class="main">Hubungkan email</button><button class="link" type="button" id="c-paste">Atau tempel pesan tagihan</button></form>`);
   $('#c-paste').onclick = () => openPaste();
   const provider = $('#c-provider'), email = $('#c-email'), problem = $('.problem', sheet), button = $('form .main', sheet);
@@ -509,7 +509,7 @@ function openConnect() {
     button.textContent = 'Menghubungkan…';
     problem.hidden = true;
     try {
-      accept(await request('POST', 'accounts', { email: email.value, password: $('#c-pass').value, provider: provider.value }));
+      accept(await request('POST', 'accounts', { email: email.value, password: $('#c-pass').value, provider: provider.value, ...(publik && { setuju: $('#c-ok').checked }) }));
       sheet.close();
       toast('Email terhubung, pemindaian dimulai');
     } catch (err) {
@@ -527,7 +527,7 @@ async function leaveDemo() { demo = null; state = { today: '', accounts: [], sub
 $('#logout').addEventListener('click', async () => {
   if (state.publik) return publik.openAccount(state);
   try { await request('POST', 'auth/logout', {}); } catch { /* sudah keluar */ } showAuth(); });
-$('#connect').onclick = openConnect;
+$('#connect').onclick = () => (publik ? publik.openAdd() : openConnect());
 addEventListener('nota-tema', (e) => toast(e.detail));
 $('#add').onclick = () => openForm();
 for (const d of [panel, sheet]) {
@@ -553,6 +553,8 @@ app.addEventListener('click', (e) => {
   if (open) openDetail(open);
   if (what === 'connect') openConnect();
   if (what === 'add') openForm();
+  if (what === 'paste') openPaste();
+  if (what === 'email') openConnect();
   if (what === 'demo') enterDemo();
   if (scan) act('POST', `scan/${scan}`);
   if (cut) {
