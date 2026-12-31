@@ -198,3 +198,51 @@ dialog::backdrop { background: rgb(22 27 46 / .28); backdrop-filter: blur(3px); 
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (max-width: 480px) { .bar nav { gap: 6px; } .bar nav .quiet, .bar nav .main { padding-inline: 12px; } }
+
+/* Cicilan dan tempel pesan */
+textarea { width: 100%; font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 12px 14px; resize: vertical; }
+textarea::placeholder { color: var(--soft); }
+.kind { margin-top: 18px; }
+.kind button { flex: 1; text-align: center; }
+.loan { margin-top: 16px; }
+.loan progress { width: 100%; height: 8px; border-radius: 4px; }
+.loan p { font-size: 15px; color: var(--soft); }
+.form-dialog form > .link { justify-self: start; }
+
+/* Masuk dan daftar (versi umum) */
+.welcome .gate { background: var(--glass); border-radius: 24px; padding: 24px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--surface) 80%, transparent), 0 30px 60px -36px rgb(40 60 120 / .6); }
+.gate form { display: grid; gap: 14px; margin-top: 18px; }
+.gate label, .slab label { display: grid; gap: 6px; font-weight: 500; font-size: 15px; }
+.gate .help { margin: 0; font-size: 14px; }
+.gate .seg button { flex: 1; text-align: center; }
+label.check { grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; font-weight: 400; font-size: 14px; }
+.check input { width: 20px; min-height: 20px; height: 20px; margin: 0; padding: 0; accent-color: var(--main); }
+.reveal { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.reveal .quiet { padding: 0 14px; }
+.code { font: 600 21px/1.4 ui-monospace, monospace; letter-spacing: .04em; background: color-mix(in srgb, var(--sky) 60%, var(--surface)); border-radius: 14px; padding: 16px; text-align: center; overflow-wrap: anywhere; user-select: all; }
+.foot { width: min(1080px, 100% - 40px); margin: 0 auto; padding: 0 0 28px; display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; }
+.slab { display: grid; gap: 14px; margin-top: 18px; }
+.slab details { border-top: 1px solid var(--line); padding-top: 12px; }
+.slab summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.slab details form { margin-top: 12px; }
+
+/* Halaman master */
+.board { padding: 28px 0 60px; width: min(1080px, 100% - 40px); margin-inline: auto; display: grid; gap: 28px; }
+.board h1 { font-size: clamp(30px, 4.6vw, 44px); font-weight: 600; letter-spacing: -.03em; }
+.board h2 { font-size: 18px; font-weight: 600; }
+.board .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile { background: var(--glass); border-radius: 18px; padding: 16px 18px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); }
+.tile b { display: block; font: 600 32px/1.2 "Red Hat Display", sans-serif; }
+.tile span { color: var(--soft); font-size: 14px; }
+.plots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.plot { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px; }
+.bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; height: 130px; align-items: end; margin-top: 16px; border-bottom: 1px solid var(--line); }
+.bars i { display: block; background: var(--main); border-radius: 3px 3px 0 0; min-height: 0; }
+.axis { display: flex; justify-content: space-between; color: var(--soft); font-size: 13px; margin-top: 6px; }
+.people { width: 100%; border-collapse: collapse; font-size: 15px; }
+.people th { text-align: start; font-weight: 500; font-size: 14px; color: var(--soft); }
+.people th, .people td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.people td:last-child { text-align: end; }
+.trail { list-style: none; margin: 10px 0 0; padding: 0; font-size: 14px; color: var(--soft); display: grid; gap: 6px; }
+@media (max-width: 480px) { .people .late-col { display: none; } }

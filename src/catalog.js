@@ -39,6 +39,10 @@ const rows = [
   ['firstmedia', 'First Media', 'Internet', 'firstmedia.com'],
   ['myrepublic', 'MyRepublic', 'Internet', 'myrepublic.co.id', 'myrepublic.net.id'],
   ['strava', 'Strava', 'Kesehatan', 'strava.com'],
+  ['kredivo', 'Kredivo', 'Paylater & cicilan', 'kredivo.com'],
+  ['akulaku', 'Akulaku', 'Paylater & cicilan', 'akulaku.com'],
+  ['indodana', 'Indodana', 'Paylater & cicilan', 'indodana.id'],
+  ['homecredit', 'Home Credit', 'Paylater & cicilan', 'homecredit.co.id'],
   ['nordvpn', 'NordVPN', 'Keamanan', 'nordvpn.com', 'nordaccount.com'],
 ];
 export const SERVICES = rows.map(([key, name, category, ...domains]) => ({ key, name, category, domains }));

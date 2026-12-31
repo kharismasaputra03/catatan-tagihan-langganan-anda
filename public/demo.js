@@ -1,7 +1,7 @@
 // Data contoh untuk mode contoh. Tidak ada yang dikirim atau disimpan.
-import { addCycle, addDays, applyPayments, localToday } from './core.js';
+import { addCycle, addDays, applyInstallments, applyPayments, localToday } from './core.js';
 
-export function createDemo() {
+export function createDemo(publik) {
   const today = localToday();
   const accounts = [
     { id: 'd1', email: 'dimas.contoh@gmail.com', provider: 'gmail' },
@@ -24,7 +24,8 @@ export function createDemo() {
     ['Crunchyroll', 'Hiburan', 0, 49000, 'IDR', 'monthly', 11, { status: 'cancelled', dateKind: 'end' }],
     ['Zoom', 'Kerja', 1, 15.99, 'USD', 'monthly', -64, { status: 'inactive', estimated: true }],
   ];
-  let subs = rows.map(([name, category, a, amount, currency, cycle, days, extra = {}], i) => {
+  const loan = { id: 'm:contoh', name: 'GoPay Later', category: 'Paylater & cicilan', amount: 185000, currency: 'IDR', cycle: 'monthly', nextDate: addDays(today, 7), dateKind: 'renew', estimated: false, status: 'active', manual: true, auto: false, method: 'GoPay', phone: '081234567890', installments: 6, paidCount: 2, account: null, accountId: null, lastCharge: null, history: [], source: null };
+  let subs = [loan, ...rows.map(([name, category, a, amount, currency, cycle, days, extra = {}], i) => {
     const nextDate = addDays(today, days);
     const history = extra.status === 'trial' ? [] : Array.from({ length: cycle === 'yearly' ? 1 : 6 }, (_, k) => ({ date: addCycle(nextDate, cycle, -1 - k), amount, currency, subject: `Kuitansi ${name}` }));
     return {
@@ -32,21 +33,26 @@ export function createDemo() {
       accountId: accounts[a].id, account: accounts[a].email, lastCharge: history[0]?.date ?? null, history,
       source: { subject: extra.status === 'trial' ? `Uji coba ${name} dimulai` : `Kuitansi ${name}`, sender: '', date: history[0]?.date ?? addDays(today, -5) }, ...extra,
     };
-  });
+  })];
+  if (publik) { // versi umum tidak membaca email
+    accounts.length = 0;
+    subs = subs.map((s) => ({ ...s, manual: true, account: null, accountId: null, source: null }));
+  }
   const originals = new Map(subs.map((s) => [s.id, s]));
   let nextId = 0;
   let payments = [];
-  const state = () => ({ today, accounts, subscriptions: subs.map((s) => applyPayments(s, payments, today)) });
+  const state = () => ({ today, accounts, subscriptions: subs.map((s) => applyInstallments(applyPayments(s, payments, today), payments)) });
 
   return async (method, path, body) => {
     const [name, raw] = path.split('/');
     const id = decodeURIComponent(raw ?? '');
+    if (name === 'parse') throw new Error('Tutup contoh dulu untuk membaca pesan Anda sendiri.');
     if (name === 'accounts' && method === 'POST') throw new Error('Mode contoh tidak terhubung ke email.');
     if (name === 'accounts') {
       accounts.splice(accounts.findIndex((a) => a.id === id), 1);
       subs = subs.filter((s) => s.accountId !== id);
     }
-    if (name === 'subscriptions' && method === 'POST') subs = [...subs, { id: `m:${nextId++}`, category: 'Lainnya', account: null, accountId: null, history: [], source: null, dateKind: 'renew', estimated: false, status: 'active', manual: true, ...body }];
+    if (name === 'subscriptions' && method === 'POST') subs = [...subs, { id: `m:${nextId++}`, category: 'Lainnya', account: null, accountId: null, history: [], source: null, dateKind: 'renew', estimated: false, status: 'active', manual: true, ...(body.installments && { category: 'Paylater & cicilan', auto: false }), ...body }];
     if (name === 'subscriptions' && method === 'PATCH') {
       subs = subs.map((s) => (s.id === id ? { ...s, ...body, estimated: body.nextDate ? false : s.estimated, dateKind: body.status === 'cancelled' ? 'end' : body.status === 'active' ? 'renew' : s.dateKind, edited: !s.manual } : s));
     }

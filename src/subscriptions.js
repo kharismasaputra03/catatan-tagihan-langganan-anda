@@ -1,4 +1,4 @@
-import { addCycle, applyPayments, daysBetween, rollForward } from '../public/core.js';
+import { addCycle, applyInstallments, applyPayments, daysBetween, rollForward } from '../public/core.js';
 import { cycleFromDays } from './parser.js';
 
 // Toleransi keterlambatan sebelum langganan dianggap tidak aktif.
@@ -108,12 +108,12 @@ export function buildSubscriptions({ events, overrides = {}, manual = [], paymen
     .filter((s) => !overrides[s.id]?.hidden)
     .map((s) => applyOverride(s, overrides[s.id], today));
   const own = manual.map((m) => {
-    const past = m.auto !== false && m.status === 'active' && m.cycle && m.nextDate && m.nextDate < today;
+    const past = m.auto !== false && !m.installments && m.status === 'active' && m.cycle && m.nextDate && m.nextDate < today;
     return {
       category: 'Lainnya', accountId: null, account: null, history: [], source: null, lastCharge: null, ...m,
-      manual: true, dateKind: m.status === 'cancelled' ? 'end' : 'renew', estimated: Boolean(past),
+      manual: true, ...(m.installments && { category: 'Paylater & cicilan', auto: false }), dateKind: m.status === 'cancelled' ? 'end' : 'renew', estimated: Boolean(past),
       nextDate: past ? rollForward(m.nextDate, m.cycle, today) : m.nextDate,
     };
   });
-  return [...found, ...own].map((s) => applyPayments(s, payments, today));
+  return [...found, ...own].map((s) => applyInstallments(applyPayments(s, payments, today), payments));
 }

@@ -8,11 +8,11 @@ const enc = new TextEncoder();
 // Server Cloudflare memakai jam UTC; tanggal dihitung menurut WIB (UTC+7).
 export const wib = (d = new Date()) => localToday(new Date(d.getTime() + 7 * 3600e3));
 
-const b64 = (u8) => Buffer.from(u8).toString('base64');
-const unb64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
-const b64url = (u8) => Buffer.from(u8).toString('base64url');
+export const b64 = (u8) => Buffer.from(u8).toString('base64');
+export const unb64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
+export const b64url = (u8) => Buffer.from(u8).toString('base64url');
 const unb64url = (s) => new Uint8Array(Buffer.from(s, 'base64url'));
-const same = (a, b) => a.length === b.length && a.reduce((d, v, i) => d | (v ^ b[i]), 0) === 0;
+export const same = (a, b) => a.length === b.length && a.reduce((d, v, i) => d | (v ^ b[i]), 0) === 0;
 
 async function hashPassword(password, salt) {
   const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
@@ -20,7 +20,7 @@ async function hashPassword(password, salt) {
 }
 
 /* ---------- Data: satu dokumen AES-256-GCM, [iv 12][isi], dipotong per 1 MB ---------- */
-async function openData({ storage, kv, key }) {
+export async function openData({ storage, kv, key }) {
   const aes = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', enc.encode(`nota-data:${key}`)), 'AES-GCM', false, ['encrypt', 'decrypt']);
   const open = async (bytes) => JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, aes, bytes.subarray(12))));
   const data = { accounts: [], events: [], overrides: {}, manual: [], payments: [] };
@@ -51,7 +51,7 @@ async function openData({ storage, kv, key }) {
 }
 
 /* ---------- Logo: disimpan 30 hari ---------- */
-function openLogos(storage, fetch) {
+export function openLogos(storage, fetch) {
   return {
     async get(domain) {
       if (!DOMAIN.test(domain)) return null;

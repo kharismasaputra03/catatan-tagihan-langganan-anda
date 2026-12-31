@@ -52,6 +52,16 @@ export function applyPayments(sub, payments, today) {
   return out;
 }
 
+// Cicilan: hitung yang sudah dibayar; setelah lunas tidak ada tagihan berikutnya.
+export function applyInstallments(sub, payments) {
+  if (!sub.installments) return sub;
+  const paid = Math.min(sub.installments, (sub.paidCount ?? 0) + new Set(payments.filter((p) => p.subId === sub.id).map((p) => p.due ?? p.id)).size);
+  const out = { ...sub, paid, left: sub.installments - paid };
+  return out.left ? out : { ...out, done: true, status: 'cancelled', nextDate: null, estimated: false };
+}
+// Paling banyak berapa kali lagi langganan ini akan ditagih.
+export const timesLeft = (s, most) => Math.min(most, s.left ?? most);
+
 // Saldo yang perlu disiapkan di tiap metode bayar sampai tanggal tertentu.
 export function needByMethod(subs, today, until) {
   const groups = new Map();
@@ -59,7 +69,7 @@ export function needByMethod(subs, today, until) {
     if (!s.method || !s.amount || !s.nextDate || !['active', 'trial'].includes(s.status)) continue;
     if (s.nextDate < today && s.auto !== false) continue;
     let times = 0;
-    while (times < 60 && (times ? addCycle(s.nextDate, s.cycle, times) : s.nextDate) <= until) {
+    while (times < timesLeft(s, 60) && (times ? addCycle(s.nextDate, s.cycle, times) : s.nextDate) <= until) {
       times++;
       if (!s.cycle) break;
     }

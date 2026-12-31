@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-publik/
+KODE-MASTER.txt
 .wrangler/
 *.zip
 .env*

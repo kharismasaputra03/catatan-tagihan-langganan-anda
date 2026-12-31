@@ -1,4 +1,4 @@
-import { addCycle, addDays, daysBetween, monthlyTotals, needByMethod } from './core.js';
+import { addCycle, addDays, daysBetween, monthlyTotals, needByMethod, timesLeft } from './core.js';
 import { createDemo } from './demo.js';
 import { LOGOS } from './logos.js';
 
@@ -9,6 +9,7 @@ const app = $('#app'), panel = $('#panel'), sheet = $('#sheet');
 
 let state = { today: '', accounts: [], subscriptions: [] };
 let demo = null;
+let publik = null; // modul akun, hanya di versi untuk umum
 let timer = 0;
 const view = { status: 'active', query: '', account: '', sort: 'date', method: '' };
 const METHODS = ['DANA', 'GoPay', 'OVO', 'ShopeePay', 'BCA', 'Mandiri', 'BRI', 'BNI', 'Jago', 'SeaBank', 'Kartu kredit', 'Kartu debit', 'Potong pulsa'];
@@ -28,18 +29,40 @@ function accept(next) {
   const changed = JSON.stringify(next) !== JSON.stringify(state);
   state = next;
   $('#logout').hidden = !state.login;
+  if (state.publik) $('#logout').textContent = 'Akun';
   if (changed) render();
   clearTimeout(timer);
   if (state.accounts.some((a) => a.scan?.running)) timer = setTimeout(refresh, 1000);
 }
 async function refresh() {
-  try { accept(await request('GET', 'state')); } catch (e) { if (e.auth) showAuth(); else toast(e.message); }
+  try {
+    const next = await request('GET', 'state');
+    if (next.publik) await openPublik();
+    accept(next);
+    if (next.publik) publik.ready();
+  } catch (e) { if (e.auth) showAuth(); else toast(e.message); }
 }
+/* ---------- Versi untuk umum ---------- */
+async function openPublik() {
+  if (publik) return publik;
+  const { createPublik } = await import('./akun.js');
+  $('#connect').textContent = 'Tempel pesan';
+  publik = createPublik({ $, app, esc, request, toast, openSheet, sheetTop, dateText, sheet, logo, money,
+    reset() { state = { today: '', accounts: [], subscriptions: [] }; Object.assign(view, { status: 'active', query: '', account: '', method: '' }); },
+    home() { state = { ...state, today: '' }; return refresh(); },
+    demo: enterDemo, paste: openPaste });
+  return publik;
+}
+
 /* ---------- Masuk ---------- */
 async function showAuth() {
   clearTimeout(timer);
   let setup = false;
-  try { setup = (await request('GET', 'auth')).setup; } catch (e) { toast(e.message); return; }
+  try {
+    const auth = await request('GET', 'auth');
+    if (auth.publik) return (await openPublik()).showAuth(auth);
+    setup = auth.setup;
+  } catch (e) { toast(e.message); return; }
   document.querySelector('.bar nav').hidden = true;
   app.innerHTML = `<form class="auth" id="auth" style="max-width:360px;margin:12vh auto;display:grid;gap:14px">
     <h1 style="font-size:1.4rem;margin:0">${setup ? 'Buat kata sandi Nota' : 'Masuk ke Nota'}</h1>
@@ -138,9 +161,9 @@ function render() {
     $('#demo-note').innerHTML = hosted ? 'Semua data di sini contoh. Perubahan hilang saat halaman dimuat ulang.' : 'Semua data di sini contoh. <button class="link" id="leave-demo" type="button">Tutup contoh</button>';
   }
   if (!state.accounts.length && !state.subscriptions.length) {
-    app.innerHTML = `<section class="welcome"><div><div><h1>Semua langganan Anda dalam satu tempat</h1>
-      <p>Hubungkan Gmail atau iCloud. Nota membaca email tagihan setahun terakhir, lalu mencatat nama layanan, nominal, dan tanggal perpanjangannya. Data tetap di komputer ini.</p>
-      <div class="actions"><button class="main" type="button" data-do="connect">Hubungkan email</button><button class="quiet" type="button" data-do="demo">Lihat contoh</button></div></div>
+    app.innerHTML = `<section class="welcome"><div><div><h1>${publik ? 'Mulai dari satu tagihan' : 'Semua langganan Anda dalam satu tempat'}</h1>
+      <p>${publik ? 'Salin SMS, WhatsApp, atau email tagihan, lalu tempel di sini. Nota mengisi nama, nominal, dan jatuh temponya, dan mengingatkan sisa cicilan Anda.' : 'Hubungkan Gmail atau iCloud. Nota membaca email tagihan setahun terakhir, lalu mencatat nama layanan, nominal, dan tanggal perpanjangannya.'}</p>
+      <div class="actions"><button class="main" type="button" data-do="connect">${publik ? 'Tempel pesan tagihan' : 'Hubungkan email'}</button>${publik ? '<button class="quiet" type="button" data-do="add">Isi sendiri</button>' : ''}<button class="quiet" type="button" data-do="demo">Lihat contoh</button></div></div>
       <div class="sample" aria-hidden="true">${[['Spotify', 54990], ['Netflix', 120000], ['iCloud+', 49000], ['Per bulan', 223990]].map(([n, a]) => `<div>${n === 'Per bulan' ? '' : `<span class="mark">${logo({ name: n })}</span>`}<span>${n}</span><span>${money(a, 'IDR')}</span></div>`).join('')}</div></div></section>`;
     return;
   }
@@ -162,10 +185,13 @@ function summary() {
   const unknown = active.filter((s) => !s.cycle || s.amount == null).length;
   const late = state.subscriptions.filter(overdue).length;
   const next = state.subscriptions.filter((s) => !off(s) && s.nextDate >= state.today).sort((a, b) => (a.nextDate < b.nextDate ? -1 : 1))[0];
+  const debt = {};
+  for (const s of state.subscriptions) if (s.left && s.amount) debt[s.currency] = (debt[s.currency] ?? 0) + s.left * s.amount;
   const parts = [
     rest.length ? `Ditambah ${rest.map((t) => cash(t.amount, t.currency)).join(' dan ')} per bulan.` : '',
     `${active.length} langganan aktif.`,
     next ? `Berikutnya ${esc(next.name)}, ${relative(next.nextDate)}.` : '',
+    Object.keys(debt).length ? `Sisa cicilan ${Object.entries(debt).map(([c, a]) => cash(a, c)).join(' dan ')}.` : '',
     late ? `${late} tagihan lewat jatuh tempo.` : '',
     unknown ? `${unknown} belum dihitung karena nominal atau siklusnya belum diketahui.` : '',
   ];
@@ -178,7 +204,7 @@ function rail() {
   const due = new Map();
   for (const s of state.subscriptions) {
     if (off(s) || !s.nextDate) continue;
-    const times = s.cycle && s.status === 'active' ? 5 : 1; // mingguan muncul beberapa kali
+    const times = s.cycle && s.status === 'active' ? timesLeft(s, 5) : 1; // mingguan muncul beberapa kali
     for (let i = 0; i < times; i++) {
       const d = i ? addCycle(s.nextDate, s.cycle, i) : s.nextDate;
       due.set(d, [...(due.get(d) ?? []), s]);
@@ -220,12 +246,16 @@ function accounts() {
   }).join('')}</ul>`;
 }
 
+const phones = () => [...new Set(state.subscriptions.map((s) => s.phone).filter(Boolean))].sort();
+const maskPhone = (p) => `${p.slice(0, 4)}••••${p.slice(-3)}`;
+const from = (s) => s.account ?? (s.phone ? maskPhone(s.phone) : publik ? s.category : 'Ditambah manual');
+
 function tools() {
   const opt = (v, label, now) => `<option value="${esc(v)}" ${v === now ? 'selected' : ''}>${esc(label)}</option>`;
   return `<div class="tools">
     <input class="search" id="q" type="search" placeholder="Cari langganan" aria-label="Cari langganan" value="${esc(view.query)}">
     <div class="seg" role="group" aria-label="Status">${[['active', 'Aktif'], ['off', 'Berhenti'], ['all', 'Semua']].map(([v, l]) => `<button type="button" id="st-${v}" data-status="${v}" aria-pressed="${view.status === v}">${l}</button>`).join('')}</div>
-    <select id="by-account" aria-label="Filter email">${opt('', 'Semua email', view.account)}${state.accounts.map((a) => opt(a.id, a.email, view.account)).join('')}${opt('manual', 'Ditambah manual', view.account)}</select>
+    <select id="by-account" aria-label="Filter email">${opt('', publik ? 'Semua sumber' : 'Semua email', view.account)}${state.accounts.map((a) => opt(a.id, a.email, view.account)).join('')}${opt('manual', 'Ditambah manual', view.account)}${phones().map((p) => opt(`hp:${p}`, maskPhone(p), view.account)).join('')}</select>
     <select id="by-sort" aria-label="Urutkan">${opt('date', 'Tanggal terdekat', view.sort)}${opt('amount', 'Nominal terbesar', view.sort)}${opt('name', 'Nama', view.sort)}</select></div>`;
 }
 
@@ -238,17 +268,17 @@ const SORT = {
 function renderRows() {
   const q = view.query.trim().toLowerCase();
   const list = state.subscriptions.filter((s) => (view.status === 'all' || off(s) === (view.status === 'off'))
-    && (!view.account || (view.account === 'manual' ? s.manual : s.accountId === view.account))
+    && (!view.account || (view.account === 'manual' ? s.manual : view.account.startsWith('hp:') ? s.phone === view.account.slice(3) : s.accountId === view.account))
     && (!view.method || s.method?.toLowerCase() === view.method)
     && (!q || `${s.name} ${s.category} ${s.account ?? ''} ${s.method ?? ''}`.toLowerCase().includes(q))).sort(SORT[view.sort]);
   const scanning = state.accounts.some((a) => a.scan?.running);
   $('#rows').innerHTML = list.map((s) => `<li><button type="button" class="row ${off(s) ? 'off' : ''}" id="row-${esc(s.id)}" data-open="${esc(s.id)}">
     <span class="mark ${s.status}">${logo(s)}</span>
-    <span><b>${esc(s.name)}</b><small>${esc(s.account ?? 'Ditambah manual')}</small></span>
+    <span><b>${esc(s.name)}</b><small>${esc(from(s))}${s.installments ? `, ${s.done ? 'lunas' : `cicilan ${s.paid + 1} dari ${s.installments}`}` : ''}</small></span>
     <span class="cost"><b>${s.amount == null ? 'Belum diketahui' : cash(s.amount, s.currency)}</b><small>${s.cycle ? CYCLE[s.cycle] : 'siklus belum diketahui'}${s.method ? `, ${esc(s.method)}` : ''}</small></span>
-    <span class="when">${s.status === 'inactive' ? '<b>Tidak ada tagihan baru</b><small>Mungkin sudah berhenti</small>'
+    <span class="when">${s.done ? '<b>Lunas</b>' : s.status === 'inactive' ? '<b>Tidak ada tagihan baru</b><small>Mungkin sudah berhenti</small>'
       : s.nextDate ? `<b>${dateText(s.nextDate)}</b><small>${s.status === 'trial' ? '<span class="tag trial">Uji coba</span> berakhir' : dateLabel(s)} ${relative(s.nextDate)} ${overdue(s) ? '<span class="tag late">Belum dibayar</span>' : s.estimated ? '<span class="tag">Perkiraan</span>' : ''}</small>` : '<b>Tanggal belum diketahui</b>'}</span>
-  </button></li>`).join('') || `<li class="none">${scanning ? 'Hasil akan muncul di sini setelah pemindaian selesai.' : q || view.account || view.method ? 'Tidak ada langganan yang cocok. Ubah pencarian atau filternya.' : view.status === 'off' ? 'Belum ada langganan yang berhenti.' : 'Belum ada langganan yang ditemukan. Tambahkan secara manual, atau hubungkan email lain.'}</li>`;
+  </button></li>`).join('') || `<li class="none">${scanning ? 'Hasil akan muncul di sini setelah pemindaian selesai.' : q || view.account || view.method ? 'Tidak ada langganan yang cocok. Ubah pencarian atau filternya.' : view.status === 'off' ? 'Belum ada langganan yang berhenti.' : publik ? 'Belum ada catatan. Tempel pesan tagihan, atau tambahkan sendiri.' : 'Belum ada langganan yang ditemukan. Tambahkan secara manual, atau hubungkan email lain.'}</li>`;
 }
 
 /* ---------- Detail ---------- */
@@ -265,15 +295,16 @@ function openDetail(id) {
   panel.style.setProperty('--tint', tint(s));
   panel.innerHTML = `<span class="mark big">${logo(s)}</span>${top}
     <p class="amount">${s.amount == null ? 'Nominal belum diketahui' : cash(s.amount, s.currency)}</p><p>${s.cycle ? CYCLE[s.cycle] : 'Siklus belum diketahui'}</p>
-    <dl>${row('Status', { active: 'Aktif', trial: 'Uji coba', cancelled: 'Berhenti', inactive: 'Tidak ada tagihan baru' }[s.status])}
-      ${row(dateLabel(s), s.nextDate ? `${dateText(s.nextDate)} ${s.estimated ? '<span class="tag">Perkiraan</span>' : ''}` : 'Belum diketahui')}
+    ${s.installments ? `<div class="loan"><progress max="${s.installments}" value="${s.paid}" aria-label="Cicilan terbayar"></progress><p><b>${s.paid} dari ${s.installments}</b> terbayar${s.left && s.amount != null ? `, sisa ${cash(s.left * s.amount, s.currency)}` : ''}</p></div>` : ''}
+    <dl>${row('Status', s.done ? 'Lunas' : { active: 'Aktif', trial: 'Uji coba', cancelled: 'Berhenti', inactive: 'Tidak ada tagihan baru' }[s.status])}
+      ${s.done ? '' : row(dateLabel(s), s.nextDate ? `${dateText(s.nextDate)} ${s.estimated ? '<span class="tag">Perkiraan</span>' : ''}` : 'Belum diketahui')}
       ${row('Pembayaran', payText(s))}
-      ${row('Email', esc(s.account ?? 'Ditambah manual'))}${row('Kategori', esc(s.category))}</dl>
+      ${row('Nomor HP', s.phone && esc(hidden ? maskPhone(s.phone) : s.phone))}${s.account || !s.phone ? row('Email', esc(s.account ?? 'Ditambah manual')) : ''}${row('Kategori', esc(s.category))}</dl>
     ${s.estimated ? '<p class="note">Tanggal ini dihitung dari pola tagihan karena tidak tertulis di email. Ubah bila keliru.</p>' : ''}
     ${s.edited ? '<p class="note">Sebagian data ini koreksi Anda. <button class="link" type="button" id="undo">Kembalikan hasil email</button></p>' : ''}
     ${payable(s) && s.amount != null ? '<button class="main wide" type="button" id="pay">Bayar tagihan</button>' : ''}
     <div class="actions"><button class="quiet" type="button" id="edit">Ubah</button>
-      <button class="quiet" type="button" id="toggle">${off(s) ? 'Tandai aktif' : 'Tandai berhenti'}</button>
+      <button class="quiet" type="button" id="toggle" ${s.done ? 'hidden' : ''}>${off(s) ? 'Tandai aktif' : 'Tandai berhenti'}</button>
       <button class="danger" type="button" id="remove">Hapus</button></div>
     ${s.history.length ? `<h3>Riwayat tagihan</h3><ul class="history">${s.history.map((h) => `<li><span>${dateText(h.date)}${h.paymentId ? ` <button class="link" type="button" data-unpay="${esc(h.paymentId)}" aria-label="Batalkan pembayaran ${dateText(h.date)}">Batalkan</button>` : ''}</span><span>${cash(h.amount, h.currency)}</span></li>`).join('')}</ul>` : ''}
     ${s.source ? `<h3>Email sumber</h3><p>${esc(s.source.subject)}</p><p class="note">${s.source.sender ? `${esc(s.source.sender)}, ` : ''}${dateText(s.source.date)}</p>` : ''}`;
@@ -281,7 +312,7 @@ function openDetail(id) {
   const pay = $('#pay', panel);
   if (pay) pay.onclick = () => { panel.close(); openPay(s); };
   for (const b of panel.querySelectorAll('[data-unpay]')) b.onclick = async () => { if (await act('DELETE', `payments/${encodeURIComponent(b.dataset.unpay)}`, undefined, 'Pembayaran dibatalkan')) openDetail(id); };
-  $('#edit', panel).onclick = () => { panel.close(); openForm(s); };
+  $('#edit', panel).onclick = () => { panel.close(); (s.installments ? openLoan : openForm)(s); };
   $('#toggle', panel).onclick = async () => {
     if (await act('PATCH', `subscriptions/${enc}`, { status: off(s) ? 'active' : 'cancelled' }, off(s) ? 'Ditandai aktif' : 'Ditandai berhenti')) openDetail(id);
   };
@@ -336,23 +367,25 @@ function readAmount(text) {
   return last < 0 || decimals === 3 ? digits : digits / 10 ** decimals;
 }
 
-function openForm(s) {
+function openForm(s, draft) {
   const currencies = [...new Set(['IDR', 'USD', 'SGD', 'EUR', 'GBP', 'MYR', 'AUD', 'JPY', ...(s ? [s.currency] : [])])];
+  const v = s ?? draft;
   const cycle = s ? s.cycle ?? '' : 'monthly';
-  openSheet(`${sheetTop(s ? 'Ubah langganan' : 'Tambah langganan')}
-    <form novalidate><label>Nama<input id="f-name" value="${esc(s?.name)}" autocomplete="off"></label>
-    <div class="pair"><label>Nominal<input id="f-amount" ${hidden && s ? 'class="blur"' : ''} inputmode="decimal" autocomplete="off" value="${s?.amount == null ? '' : esc(new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(s.amount) ? 0 : 2 }).format(s.amount))}"></label>
-    <label>Mata uang<select id="f-currency">${currencies.map((c) => `<option ${c === (s?.currency ?? 'IDR') ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label></div>
+  openSheet(`${sheetTop(s ? 'Ubah langganan' : 'Tambah langganan')}${s ? '' : kindSwitch('langganan', draft)}
+    <form novalidate><label>Nama<input id="f-name" value="${esc(v?.name)}" autocomplete="off"></label>
+    <div class="pair"><label>Nominal<input id="f-amount" ${hidden && s ? 'class="blur"' : ''} inputmode="decimal" autocomplete="off" value="${writeAmount(v?.amount)}"></label>
+    <label>Mata uang<select id="f-currency">${currencies.map((c) => `<option ${c === (v?.currency ?? 'IDR') ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label></div>
     <div class="pair"><label>Siklus<select id="f-cycle"><option value="">Belum diketahui</option>${Object.entries(CYCLE_NAME).map(([v, l]) => `<option value="${v}" ${v === cycle ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <label>Tanggal berikutnya<input id="f-date" type="date" value="${esc(s?.nextDate)}"></label></div>
+    <label>Tanggal berikutnya<input id="f-date" type="date" value="${esc(v?.nextDate)}"></label></div>
     <div class="pair"><label>Metode bayar<input id="f-method" list="methods" autocomplete="off" maxlength="40" placeholder="DANA, BCA, …" value="${esc(s?.method)}"></label>
-    <datalist id="methods">${METHODS.map((m) => `<option value="${m}">`).join('')}</datalist>
+    ${METHOD_LIST}
     <label>Cara bayar<select id="f-auto">${[['', 'Belum diatur'], ['true', 'Otomatis'], ['false', 'Bayar sendiri']].map(([v, l]) => `<option value="${v}" ${v === String(s?.auto ?? '') ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
     <div id="f-self"><label>Nomor pelanggan atau virtual account<input id="f-number" autocomplete="off" maxlength="40" value="${esc(s?.payNumber)}"></label>
     <label>Tautan halaman pembayaran<input id="f-url" type="url" autocomplete="off" placeholder="https://" value="${esc(s?.payUrl)}"></label>
     <p class="help">Jangan simpan PIN, OTP, atau nomor kartu di sini.</p></div>
     <p class="problem" role="alert" hidden></p>
     <button class="main">${s ? 'Simpan perubahan' : 'Tambah langganan'}</button></form>`);
+  if (!s) kindEvents(draft);
   const self = () => { $('#f-self').hidden = $('#f-auto').value !== 'false'; };
   self();
   $('#f-auto').onchange = self;
@@ -372,6 +405,70 @@ function openForm(s) {
   };
 }
 
+/* ---------- Paylater dan cicilan ---------- */
+const METHOD_LIST = `<datalist id="methods">${METHODS.map((m) => `<option value="${m}">`).join('')}</datalist>`;
+const LENDERS = ['SPayLater', 'GoPay Later', 'Kredivo', 'Akulaku', 'TikTok PayLater', 'Traveloka PayLater', 'BCA Paylater', 'DANA Cicil', 'Indodana', 'Home Credit', 'Atome'];
+const writeAmount = (n) => (n == null ? '' : esc(new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n)));
+const kindSwitch = (kind) => `<div class="seg kind" role="group" aria-label="Jenis catatan"><button type="button" data-kind="langganan" aria-pressed="${kind === 'langganan'}">Langganan</button><button type="button" data-kind="cicilan" aria-pressed="${kind === 'cicilan'}">Paylater / cicilan</button></div>`;
+function kindEvents(draft) {
+  for (const b of sheet.querySelectorAll('[data-kind]')) b.onclick = () => (b.dataset.kind === 'cicilan' ? openLoan : openForm)(null, draft);
+}
+function openLoan(s, draft) {
+  const v = s ?? { installments: 1, paidCount: 0, ...draft, ...(draft && { installments: draft.installments ?? 1 }) };
+  openSheet(`${sheetTop(s ? 'Ubah cicilan' : 'Tambah paylater')}${s ? '' : kindSwitch('cicilan')}
+    <form novalidate><label>Layanan<input id="l-name" list="lenders" autocomplete="off" maxlength="80" placeholder="SPayLater, Kredivo, …" value="${esc(v.name)}"></label>
+    <datalist id="lenders">${LENDERS.map((m) => `<option value="${m}">`).join('')}</datalist>
+    <div class="pair"><label>Tagihan per bulan (Rp)<input id="l-amount" ${hidden && s ? 'class="blur"' : ''} inputmode="decimal" autocomplete="off" value="${writeAmount(v.amount)}"></label>
+    <label>Jatuh tempo berikutnya<input id="l-date" type="date" value="${esc(v.nextDate)}"></label></div>
+    <div class="pair"><label>Jumlah cicilan<input id="l-total" type="number" inputmode="numeric" min="1" max="360" value="${esc(v.installments)}"></label>
+    <label>Sudah dibayar<input id="l-paid" type="number" inputmode="numeric" min="0" max="360" value="${esc(v.paid ?? v.paidCount ?? 0)}"></label></div>
+    <div class="pair"><label>Nomor HP terdaftar<input id="l-phone" type="tel" autocomplete="off" maxlength="20" placeholder="Boleh dikosongkan" value="${esc(v.phone)}"></label>
+    <label>Bayar lewat<input id="l-method" list="methods" autocomplete="off" maxlength="40" placeholder="DANA, BCA, …" value="${esc(v.method)}"></label></div>${METHOD_LIST}
+    <p class="help">Nomor HP hanya untuk mengelompokkan catatan. Nota tidak masuk ke akun paylater Anda. Jangan simpan PIN atau OTP di sini.</p>
+    <p class="problem" role="alert" hidden></p>
+    <button class="main">${s ? 'Simpan perubahan' : 'Tambah cicilan'}</button></form>`);
+  if (!s) kindEvents(draft);
+  $('form', sheet).onsubmit = async (e) => {
+    e.preventDefault();
+    const total = Number($('#l-total').value), paid = Number($('#l-paid').value);
+    const phone = $('#l-phone').value.replace(/[\s().-]/g, '').replace(/^\+?62(?=8)/, '0') || null;
+    // Yang ditandai lewat tombol bayar sudah tercatat sendiri di riwayat.
+    const marked = s ? s.paid - s.paidCount : 0;
+    const fields = { name: $('#l-name').value.trim(), amount: readAmount($('#l-amount').value), nextDate: $('#l-date').value || (s?.done ? undefined : null), installments: total, paidCount: paid - marked, phone, method: $('#l-method').value.trim() || null };
+    const problem = !fields.name ? 'Isi nama layanannya.' : fields.amount == null ? 'Isi tagihan per bulan, misalnya 185.000.' : !fields.nextDate && !s?.done ? 'Isi tanggal jatuh tempo berikutnya.'
+      : !(Number.isInteger(total) && total >= 1 && total <= 360) ? 'Jumlah cicilan harus 1 sampai 360.' : !(Number.isInteger(paid) && paid >= 0 && (s ? paid <= total : paid < total)) ? 'Yang sudah dibayar harus kurang dari jumlah cicilan.'
+      : paid < marked ? `${marked} pembayaran sudah ditandai. Batalkan lewat riwayatnya.` : phone && !/^\+?\d{8,15}$/.test(phone) ? 'Nomor HP tidak sah.' : '';
+    $('.problem', sheet).hidden = !problem;
+    $('.problem', sheet).textContent = problem;
+    if (problem) return;
+    const changed = Object.fromEntries(Object.entries(fields).filter(([k, x]) => x !== undefined && (!s || x !== (s[k] ?? null))));
+    if (!Object.keys(changed).length) return sheet.close();
+    const ok = await act(s ? 'PATCH' : 'POST', s ? `subscriptions/${encodeURIComponent(s.id)}` : 'subscriptions', s ? changed : { ...changed, currency: 'IDR', cycle: 'monthly', auto: false }, s ? 'Perubahan disimpan' : 'Cicilan ditambahkan');
+    if (ok) sheet.close();
+  };
+}
+
+/* ---------- Tempel pesan ---------- */
+function openPaste(text = '') {
+  openSheet(`${sheetTop('Tempel pesan tagihan')}
+    <form novalidate><label>Isi pesan<textarea id="p-text" rows="6" maxlength="5000" placeholder="Contoh: Tagihan SPayLater kamu Rp125.000 jatuh tempo 5 Januari">${esc(text)}</textarea></label>
+    <p class="help">Dari SMS, WhatsApp, email, atau notifikasi. Anda memeriksa hasilnya dulu sebelum disimpan, dan isi pesannya tidak disimpan. Jangan menempel pesan berisi OTP.</p>
+    <p class="problem" role="alert" hidden></p><button class="main">Baca pesan</button>${publik ? '' : '<button class="link" type="button" id="p-mail">Hubungkan email saja</button>'}</form>`);
+  const mail = $('#p-mail');
+  if (mail) mail.onclick = openConnect;
+  $('form', sheet).onsubmit = async (e) => {
+    e.preventDefault();
+    const show = (m) => { $('.problem', sheet).hidden = false; $('.problem', sheet).textContent = m; };
+    if (!$('#p-text').value.trim()) return show('Tempel pesannya dulu.');
+    try {
+      const draft = await request('POST', 'parse', { text: $('#p-text').value });
+      if (!draft.name && draft.amount == null && !draft.nextDate) return show('Tidak ada nama, nominal, atau tanggal yang terbaca. Coba salin pesan lengkapnya, atau isi sendiri lewat Tambah.');
+      (draft.paylater ? openLoan : openForm)(null, draft);
+      toast('Periksa isinya, lalu simpan');
+    } catch (err) { if (err.auth) { sheet.close(); showAuth(); } else show(err.message); }
+  };
+}
+
 /* ---------- Hubungkan email ---------- */
 const GUIDE = {
   gmail: ['<li>Aktifkan Verifikasi 2 Langkah di akun Google Anda.</li><li>Buka <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">halaman sandi aplikasi Google</a>, beri nama "Nota", lalu buat.</li><li>Salin 16 huruf yang muncul ke kolom di bawah.</li>'],
@@ -380,6 +477,8 @@ const GUIDE = {
 const guess = (email) => (/@(icloud|me|mac)\.com$/i.test(email) ? 'icloud' : /@(gmail|googlemail)\.com$/i.test(email) ? 'gmail' : null);
 
 function openConnect() {
+  if (publik && !demo) return openPaste();
+  if (demo && publik) { leaveDemo(); return; }
   if (demo) {
     openSheet(`${sheetTop('Hubungkan email')}<p style="margin:16px 0 22px">${hosted
       ? 'Halaman contoh ini tidak bisa membaca email. Untuk menghubungkan Gmail atau iCloud, jalankan Nota di komputer Anda dan ikuti petunjuk di README.'
@@ -393,9 +492,10 @@ function openConnect() {
     <label>Layanan email<select id="c-provider"><option value="gmail">Gmail</option><option value="icloud">iCloud</option></select></label>
     <ol class="steps"></ol>
     <label>App password<input id="c-pass" type="password" autocomplete="off"></label>
-    <p class="help">Nota hanya membaca email. App password disimpan terenkripsi di komputer ini dan bisa Anda cabut kapan saja dari akun Google atau Apple.</p>
+    <p class="help">Nota hanya membaca email. App password disimpan terenkripsi dan bisa Anda cabut kapan saja dari akun Google atau Apple.</p>
     <p class="problem" role="alert" hidden></p>
-    <button class="main">Hubungkan email</button></form>`);
+    <button class="main">Hubungkan email</button><button class="link" type="button" id="c-paste">Atau tempel pesan tagihan</button></form>`);
+  $('#c-paste').onclick = () => openPaste();
   const provider = $('#c-provider'), email = $('#c-email'), problem = $('.problem', sheet), button = $('form .main', sheet);
   const guide = () => { $('.steps', sheet).innerHTML = GUIDE[provider.value][0]; };
   guide();
@@ -418,11 +518,13 @@ function openConnect() {
     button.textContent = 'Hubungkan email';
   };
 }
-async function enterDemo() { demo = createDemo(); accept(await demo('GET', 'state')); }
-async function leaveDemo() { demo = null; await refresh(); }
+async function enterDemo() { $('.bar nav').hidden = false; demo = createDemo(Boolean(publik)); accept(await demo('GET', 'state')); }
+async function leaveDemo() { demo = null; state = { today: '', accounts: [], subscriptions: [] }; await refresh(); }
 
 /* ---------- Interaksi ---------- */
-$('#logout').addEventListener('click', async () => { try { await request('POST', 'auth/logout', {}); } catch { /* sudah keluar */ } showAuth(); });
+$('#logout').addEventListener('click', async () => {
+  if (state.publik) return publik.openAccount(state);
+  try { await request('POST', 'auth/logout', {}); } catch { /* sudah keluar */ } showAuth(); });
 $('#connect').onclick = openConnect;
 addEventListener('nota-tema', (e) => toast(e.detail));
 $('#add').onclick = () => openForm();
@@ -448,6 +550,7 @@ app.addEventListener('click', (e) => {
   }
   if (open) openDetail(open);
   if (what === 'connect') openConnect();
+  if (what === 'add') openForm();
   if (what === 'demo') enterDemo();
   if (scan) act('POST', `scan/${scan}`);
   if (cut) {

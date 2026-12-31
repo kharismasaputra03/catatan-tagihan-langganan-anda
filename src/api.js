@@ -3,9 +3,11 @@ import { buildSubscriptions, isStale, PAY_FIELDS } from './subscriptions.js';
 import { logoDomain } from './logos.js';
 import { SERVICES } from './catalog.js';
 import { PARSER_VERSION } from './parser.js';
+import { parseMessage } from './message.js';
 import { localToday } from '../public/core.js';
 
 // Inti aplikasi, dipakai bersama oleh versi komputer (server.js) dan Cloudflare (cloudflare/).
+const MAX_MANUAL = 500, MAX_PAYMENTS = 10_000; // batas wajar per orang
 const CYCLES = ['weekly', 'monthly', 'quarterly', 'yearly', null];
 
 // Hanya domain dari katalog. Tautan di dalam email tidak pernah dipakai karena bisa palsu.
@@ -44,6 +46,18 @@ function cleanFields(body) {
   if ('auto' in body) {
     out.auto = body.auto;
     if (![true, false, null].includes(out.auto)) throw new Bad('Cara bayar tidak dikenal.');
+  }
+  if ('phone' in body) {
+    out.phone = String(body.phone ?? '').replace(/[\s().-]/g, '').replace(/^(?:\+?62)(?=8)/, '0') || null;
+    if (out.phone && !/^\+?\d{8,15}$/.test(out.phone)) throw new Bad('Nomor HP tidak sah.');
+  }
+  if ('installments' in body) {
+    out.installments = body.installments;
+    if (out.installments !== null && !(Number.isInteger(out.installments) && out.installments >= 1 && out.installments <= 360)) throw new Bad('Jumlah cicilan harus 1 sampai 360.');
+  }
+  if ('paidCount' in body) {
+    out.paidCount = body.paidCount;
+    if (!(Number.isInteger(out.paidCount) && out.paidCount >= 0 && out.paidCount <= 360)) throw new Bad('Cicilan yang sudah dibayar tidak sah.');
   }
   if ('payNumber' in body) out.payNumber = String(body.payNumber ?? '').trim().slice(0, 40) || null;
   if ('payUrl' in body) {
@@ -116,6 +130,7 @@ export function createApi({ data, save, mailbox, logos, today = localToday }) {
       const email = String(body.email ?? '').trim().toLowerCase();
       const password = String(body.password ?? '').replace(/\s/g, '');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Bad('Alamat email belum lengkap.');
+      if (!mailbox) throw new Bad('Hubungkan email belum tersedia di sini.', 404);
       if (!['gmail', 'icloud'].includes(body.provider)) throw new Bad('Pilih Gmail atau iCloud.');
       if (!password) throw new Bad('Isi app password.');
       try { await mailbox.verify({ email, password, provider: body.provider }); } catch (e) { throw new Bad(e.message); }
@@ -143,8 +158,10 @@ export function createApi({ data, save, mailbox, logos, today = localToday }) {
       scan(account);
       return state();
     },
+    'POST parse': (_, body) => parseMessage(body.text, today()),
     'POST subscriptions': async (_, body) => {
       const fields = cleanFields({ name: '', amount: null, currency: 'IDR', cycle: null, nextDate: null, status: 'active', ...body });
+      if (data.manual.length >= MAX_MANUAL) throw new Bad(`Paling banyak ${MAX_MANUAL} catatan.`);
       data.manual.push({ id: `m:${randomUUID()}`, ...fields });
       await save();
       return state();
@@ -183,6 +200,8 @@ export function createApi({ data, save, mailbox, logos, today = localToday }) {
     },
     'POST payments': async (id, body) => {
       const sub = find(state().subscriptions, id);
+      if (sub.done) throw new Bad('Cicilan ini sudah lunas.', 409);
+      if (data.payments.length >= MAX_PAYMENTS) throw new Bad('Riwayat pembayaran sudah penuh.');
       if (sub.amount == null) throw new Bad('Isi nominalnya dulu.');
       if ((body.due ?? null) !== sub.nextDate) throw new Bad('Tagihan ini sudah ditandai dibayar.', 409);
       data.payments.push({ id: randomUUID(), subId: id, due: sub.nextDate, date: today(), amount: sub.amount, currency: sub.currency });
@@ -202,7 +221,9 @@ export function createApi({ data, save, mailbox, logos, today = localToday }) {
       const route = routes[`${method} ${name}`];
       if (!route) throw new Bad('Alamat tidak ditemukan.', 404);
       resume();
-      return route(decodeURIComponent(id ?? ''), body);
+      let key;
+      try { key = decodeURIComponent(id ?? ''); } catch { throw new Bad('Alamat tidak ditemukan.', 404); }
+      return route(key, body);
     },
     // Hanya untuk layanan yang ada di daftar, bukan perantara bebas.
     async logo(domain) {

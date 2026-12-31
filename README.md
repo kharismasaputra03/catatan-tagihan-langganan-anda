@@ -66,6 +66,25 @@ Proyek Pages membutuhkan rahasia `NOTA_KEY` dan binding Durable Object `MESIN` k
 
 Hasil pindaian disimpan tiap 50 email. Bila terputus, pindaian dilanjutkan saat halaman dibuka lagi. Pindai ulang hanya melihat email baru.
 
+## Versi untuk umum
+Terpisah dari versi pribadi: alamat, mesin, dan kuncinya sendiri. Ada di `cloudflare/publik`.
+
+- Pengguna mendaftar dengan nama pengguna dan kata sandi, tanpa email. Lupa sandi memakai kode pemulihan.
+- Email tidak dihubungkan. Pengguna menempel pesan tagihan atau mengisi sendiri.
+- Data tiap orang disimpan di ruang terpisah dan dienkripsi dengan kunci berbeda.
+- Halaman master menampilkan jumlah pengguna dan keaktifan, bukan isi tagihan.
+- Pendaftaran tertutup otomatis begitu master aktif, sampai dibuka dari halaman master.
+
+Memasang pertama kali:
+
+    npm run deploy:publik-mesin
+    node cloudflare/publik/siapkan.js
+    npm run deploy:publik-web
+
+Proyek Pages-nya perlu service binding `MESIN` ke Worker `nota-publik`. `siapkan.js` menulis kode master sekali pakai ke `KODE-MASTER.txt`; berkas itu tidak ikut ke GitHub. Jangan mengganti `NOTA_KEY`, karena data lama tidak akan bisa dibuka lagi.
+
+Isi `cloudflare/publik/identitas.json` sebelum dibuka untuk umum. Langkah ke Play Store dan App Store ada di `cloudflare/publik/toko/PANDUAN.md`.
+
 ## Pengembangan
 
 `npm install`, lalu `npm test`. Rancangan ada di `docs/superpowers/specs`.
